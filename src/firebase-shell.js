@@ -113,19 +113,26 @@
   function onUser(u){
     if(!u){me=null;show('email');return}
     me=u;myEmail=(u.email||'').toLowerCase();
+    var L=function(k){return ((acc&&acc[k])||[]).map(function(x){return String(x).toLowerCase()})};
     fs.doc('access/main').get().then(function(d){
       acc=d.exists?d.data():null;
       if(acc)cache['access/main']=acc;
-      // first sign-in of a project owner (named in firestore.rules): start the access lists with them as admin
-      if(!acc){var first={admins:[myEmail],editors:[],viewers:[],domains:[]};return write('access','main','set',first).then(function(){acc=first},function(){})}
+      // The three admins are named only in firestore.rules, never in this public page. Only they can read the
+      // access lists without being on them, so an admin who is not yet listed adds themself to "admins" here
+      // (the rules refuse this for anyone else).
+      if(!acc){var first={admins:[myEmail],editors:[],viewers:[]};return write('access','main','set',first).then(function(){acc=first},function(){})}
+      if(L('admins').indexOf(myEmail)<0&&L('editors').indexOf(myEmail)<0&&L('viewers').indexOf(myEmail)<0){
+        var next=Object.assign({},acc,{admins:L('admins').concat([myEmail])});
+        return write('access','main','set',next).then(function(){acc=next},function(){acc=null});
+      }
     }).then(function(){
       if(!acc){show('noaccess',{email:myEmail});return}
-      var L=function(k){return (acc[k]||[]).map(function(x){return String(x).toLowerCase()})};
       role=L('admins').indexOf(myEmail)>=0?'admin':L('editors').indexOf(myEmail)>=0?'editor':'viewer';
       if(gate)gate.hidden=true;
       try{if(role==='viewer'&&typeof S!=='undefined')S.canWrite=false}catch(e){}
       wrapRestore();
       bar();
+      mountAcc();
       resolveDb(db);
     }).catch(function(err){
       var c=(err&&err.code)||'';
@@ -149,10 +156,9 @@
     var b=document.getElementById('fbbar');if(!b){b=document.createElement('div');b.id='fbbar';document.body.appendChild(b)}
     b.innerHTML='<span class="who" title="Signed in as '+esc(myEmail)+'">'+esc(myEmail)+' · '+(role==='admin'?'Admin':role==='editor'?'Editor':'View only')+'</span>'+
       '<button type="button" data-b="hist" title="Who changed what, and when">History</button>'+
-      (role==='admin'?'<button type="button" data-b="acc" title="Choose who can view and who can edit the schedule">Access</button>':'')+
       '<button type="button" data-b="out" title="Sign out of the Master Schedule on this computer">Sign out</button>';
     b.querySelectorAll('[data-b]').forEach(function(x){x.addEventListener('click',function(){var a=x.dataset.b;
-      if(a==='hist')history_();else if(a==='acc')access();else if(a==='out')auth.signOut().then(function(){location.reload()})})});
+      if(a==='hist')history_();else if(a==='out')auth.signOut().then(function(){location.reload()})})});
   }
 
   function panel(title,head,body){
@@ -187,8 +193,10 @@
     if(e.col==='units'){if(e.op==='delete')return 'Removed truck '+id;if(e.op==='add')return 'Added truck '+id;var d2=diff(b,a);return 'Truck '+id+': '+(d2.length?d2.join('; '):'saved')}
     if(e.col==='wk'){var wl=new Date(id+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});return e.op==='delete'?'Removed the created week of '+wl:e.op==='add'?'Created the schedule for the week of '+wl:'Changed the created week of '+wl}
     if(e.col==='config'){var d3=diff(b,a,true);return 'Settings: '+(d3.length?d3.join(', ')+' changed':'saved')}
-    if(e.col==='access'){var out=[];['admins','editors','viewers','domains'].forEach(function(k){var x=(b&&b[k])||[],y=(a&&a[k])||[];
-      y.filter(function(v){return x.indexOf(v)<0}).forEach(function(v){out.push('added '+v+' to '+k)});x.filter(function(v){return y.indexOf(v)<0}).forEach(function(v){out.push('removed '+v+' from '+k)})});return 'Access: '+(out.length?out.join('; '):'saved')}
+    if(e.col==='access'){var out=[],RL={admins:'admin',editors:'can edit',viewers:'view only'},rl=function(o,v){var r='';['admins','editors','viewers'].forEach(function(k){if(((o&&o[k])||[]).indexOf(v)>=0)r=r||RL[k]});return r};
+      var all={};['admins','editors','viewers'].forEach(function(k){((b&&b[k])||[]).concat((a&&a[k])||[]).forEach(function(v){all[v]=1})});
+      Object.keys(all).forEach(function(v){var x=rl(b,v),y=rl(a,v);if(x===y)return;out.push(!x?'gave '+v+' access ('+y+')':!y?'removed '+v:'changed '+v+' from '+x+' to '+y)});
+      return 'Access: '+(out.length?out.join('; '):'saved')}
     if(e.col==='backup')return 'Restored a backup'+(a?' ('+a.people+' people, '+a.units+' trucks, '+a.weeks+' created weeks, '+a.changes+' day changes'+(a.from?', from '+a.from:'')+')':'');
     return e.col+'/'+id+' '+e.op;
   }
@@ -207,19 +215,58 @@
     p.querySelector('#fbr').addEventListener('change',load);p.querySelector('#fbq').addEventListener('input',draw);load();
   }
 
-  /* ---------- Access (admins only) ---------- */
-  function access(){
-    var a=cache['access/main']||acc||{};
-    var ta=function(k,label,hint){return '<label>'+label+'<span class="hint" style="margin:0;font-weight:400">'+hint+'</span><textarea id="fa-'+k+'" spellcheck="false">'+esc((a[k]||[]).join('\n'))+'</textarea></label>'};
-    var p=panel('Access','','<p class="hint">One email address per line. Everyone signs in with their own email. The project owners named in the security rules always have admin rights.</p>'+
-      '<div class="acc">'+ta('admins','Admins','Edit, and change these lists')+ta('editors','Editors','Can change the schedule')+ta('viewers','Viewers','Can only look')+ta('domains','Whole email domains (view only)','e.g. burnacproduce.com: anyone with that email can look')+'</div>'+
-      '<p class="hint" id="fam"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" data-x="1">Cancel</button><button type="button" class="p" id="fas">Save access</button></div>');
-    p.querySelector('#fas').addEventListener('click',function(){
-      var get=function(k,dom){return p.querySelector('#fa-'+k).value.split(/[\s,;]+/).map(function(x){x=x.trim().toLowerCase();if(dom)x=x.replace(/^@/,'');return x}).filter(function(x){return dom?/^[a-z0-9.-]+\.[a-z]{2,}$/.test(x):/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(x)}).filter(function(x,i,arr){return arr.indexOf(x)===i})};
-      var next={admins:get('admins'),editors:get('editors'),viewers:get('viewers'),domains:get('domains',true)};
-      var btn=this;btn.disabled=true;btn.textContent='Saving…';
-      write('access','main','set',next).then(function(){acc=next;closePanel();try{toast('Access saved')}catch(e){}},function(err){btn.disabled=false;btn.textContent='Save access';p.querySelector('#fam').textContent='Could not save ('+(err.code||err.message)+').'});
+  /* ---------- Who has access: a card at the top of the Settings tab, admins only ---------- */
+  var accCss=document.createElement('style');
+  accCss.textContent='#fbacc{margin:0 0 22px}#fbacc .card{background:var(--card,#fff);border:1px solid var(--line,#dbe0e6);border-radius:12px;padding:14px 16px}'+
+    '#fbacc .add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 12px}#fbacc input[type=email]{flex:1 1 260px;min-height:40px;font:inherit;padding:0 10px;border:1.5px solid var(--line,#ccc);border-radius:9px;background:transparent;color:inherit}'+
+    '#fbacc select{min-height:40px;font:inherit;padding:0 8px;border:1.5px solid var(--line,#ccc);border-radius:9px;background:transparent;color:inherit}#fbacc table{border-collapse:collapse;width:100%;max-width:760px}'+
+    '#fbacc td,#fbacc th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line,#dbe0e6)}#fbacc th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut,#5d6873)}#fbacc .msg{min-height:1.2em;color:var(--mut,#5d6873)}#fbacc .msg.bad{color:#c0392b}';
+  document.head.appendChild(accCss);
+  var EMAIL=/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/;
+  function accLists(){var a=cache['access/main']||acc||{};var f=function(k){return ((a[k]||[])).map(function(x){return String(x).toLowerCase()})};return {admins:f('admins'),editors:f('editors'),viewers:f('viewers')}}
+  function saveAcc(next,msg,box){
+    box.querySelectorAll('button,select,input').forEach(function(x){x.disabled=true});
+    return write('access','main','set',next).then(function(){acc=next;drawAcc();try{toast(msg)}catch(e){}},
+      function(err){drawAcc();var m=document.querySelector('#fbacc .msg');if(m){m.textContent='Could not save ('+(err.code||err.message)+').';m.className='msg bad'}});
+  }
+  function drawAcc(){
+    var sec=document.getElementById('fbacc');if(!sec)return;
+    var a=accLists(),rows=[];
+    a.admins.forEach(function(e){rows.push({e:e,r:'admin'})});
+    a.editors.forEach(function(e){if(a.admins.indexOf(e)<0)rows.push({e:e,r:'edit'})});
+    a.viewers.forEach(function(e){if(a.admins.indexOf(e)<0&&a.editors.indexOf(e)<0)rows.push({e:e,r:'view'})});
+    sec.innerHTML='<div class="rh"><h2>Who can open the schedule</h2><p>Only the people listed here can sign in and see the schedule. Each person signs in with their own email: they type it on the sign-in screen and get a sign-in link by email. To remove someone, press Remove: they lose access straight away. Every change here is recorded in History.</p></div>'+
+      '<div class="card"><form class="add" id="fbadd"><input type="email" id="fbnew" placeholder="name@nrvdistributors.com" aria-label="Email address to give access" required>'+
+      '<select id="fbnewr" aria-label="What they can do"><option value="view">View only</option><option value="edit">Can edit</option></select><button class="btn" type="submit" title="Gives this email address access to the schedule">Give access</button></form>'+
+      '<p class="msg" aria-live="polite"></p><table><thead><tr><th>Email</th><th>Access</th><th></th></tr></thead><tbody>'+
+      rows.map(function(x){return '<tr><td>'+esc(x.e)+(x.e===myEmail?' <small>(you)</small>':'')+'</td><td>'+(x.r==='admin'?'<b>Admin</b>':
+        '<select data-e="'+esc(x.e)+'" aria-label="Access for '+esc(x.e)+'"><option value="view"'+(x.r==='view'?' selected':'')+'>View only</option><option value="edit"'+(x.r==='edit'?' selected':'')+'>Can edit</option></select>')+
+        '</td><td>'+(x.r==='admin'?'':'<button class="btn sm" type="button" data-rm="'+esc(x.e)+'" title="Takes away this person\'s access">Remove</button>')+'</td></tr>'}).join('')+
+      '</tbody></table></div>';
+    var box=sec.querySelector('.card');
+    sec.querySelector('#fbadd').addEventListener('submit',function(ev){ev.preventDefault();
+      var em=sec.querySelector('#fbnew').value.trim().toLowerCase(),r=sec.querySelector('#fbnewr').value,m=sec.querySelector('.msg');
+      if(!EMAIL.test(em)){m.textContent='That does not look like an email address.';m.className='msg bad';return}
+      var cur=accLists();if(cur.admins.indexOf(em)>=0){m.textContent=em+' is already an admin.';m.className='msg bad';return}
+      var next={admins:cur.admins,editors:cur.editors.filter(function(x){return x!==em}),viewers:cur.viewers.filter(function(x){return x!==em})};
+      (r==='edit'?next.editors:next.viewers).push(em);
+      saveAcc(next,em+' can now '+(r==='edit'?'edit':'view')+' the schedule',box);
     });
+    sec.querySelectorAll('select[data-e]').forEach(function(s){s.addEventListener('change',function(){var em=s.dataset.e,cur=accLists();
+      var next={admins:cur.admins,editors:cur.editors.filter(function(x){return x!==em}),viewers:cur.viewers.filter(function(x){return x!==em})};
+      (s.value==='edit'?next.editors:next.viewers).push(em);saveAcc(next,em+(s.value==='edit'?' can now edit':' is now view only'),box)})});
+    sec.querySelectorAll('[data-rm]').forEach(function(b){b.addEventListener('click',function(){var em=b.dataset.rm,cur=accLists();
+      saveAcc({admins:cur.admins,editors:cur.editors.filter(function(x){return x!==em}),viewers:cur.viewers.filter(function(x){return x!==em})},em+' no longer has access',box)})});
+  }
+  // The Settings tab is redrawn by the app, so the card sits just above it and shows whenever Settings shows.
+  function mountAcc(){
+    if(role!=='admin')return;
+    var vs=document.getElementById('v-settings');if(!vs)return;
+    var sec=document.createElement('section');sec.id='fbacc';vs.parentNode.insertBefore(sec,vs);
+    var sync=function(){sec.hidden=vs.hidden};sync();
+    new MutationObserver(sync).observe(vs,{attributes:true,attributeFilter:['hidden']});
+    drawAcc();
+    fs.doc('access/main').onSnapshot(function(d){if(d.exists){acc=d.data();cache['access/main']=acc;var f=document.activeElement;if(!f||!sec.contains(f))drawAcc()}},function(){});
   }
 
   /* ---------- start ---------- */

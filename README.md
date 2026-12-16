@@ -1,4 +1,4 @@
-# Master Schedule
+﻿# Master Schedule
 
 The NRV driver and dispatcher schedule, served by GitHub Pages at https://masterschedule.github.io/.
 
@@ -15,7 +15,7 @@ The NRV driver and dispatcher schedule, served by GitHub Pages at https://master
 |---|---|
 | `index.html` | The built page (made by `tools/build.js`, do not edit by hand) |
 | `src/firebase-shell.js` | Sign-in, the database connection, change log, History and Access panels |
-| `firestore.rules` | Firestore security rules (paste into Firebase console → Firestore → Rules, then Publish) |
+| `firestore.rules` | Firestore security rules (paste into Firebase console â†’ Firestore â†’ Rules, then Publish) |
 | `tools/build.js` | `node tools/build.js <path to nrv-weekly-schedule.html>` rebuilds `index.html` |
 
 Never commit backup files (`*.json`): they contain staff names and emails.

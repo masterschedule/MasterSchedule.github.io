@@ -7,3 +7,6 @@
 *.csv
 .DS_Store
 Thumbs.db
+
+# security rules name the admins' emails: kept on this PC only, pasted into the Firebase console
+firestore.rules
