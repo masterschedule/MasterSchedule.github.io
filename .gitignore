@@ -1,0 +1,9 @@
+# backups and exports hold staff names and emails: never commit them
+*.json
+*.pdf
+*.png
+*.xlsx
+*.xlsm
+*.csv
+.DS_Store
+Thumbs.db

@@ -1,0 +1,236 @@
+// Master Schedule on GitHub Pages: data lives in Firebase (Cloud Firestore), shared live with everyone signed in.
+// This file gives the schedule app the same small database interface it used inside Claude, plus:
+//  - sign-in with an emailed link (each person uses their own email address)
+//  - every saved record is stamped with who saved it and when (_by, _name, _at)
+//  - every change is added to the change log (collection "log"), shown in History
+//  - Access lists (admins, editors, viewers, email domains) kept in access/main, edited by admins
+// Security rules (firestore.rules) enforce all of this on Google's side, not just in this page.
+(function(){
+  var CFG={apiKey:"AIzaSyA9MT0u3U6kYrqoIxABf1ZBZwfdyLvw7oY",authDomain:"master-schedule-98b9c.firebaseapp.com",projectId:"master-schedule-98b9c",storageBucket:"master-schedule-98b9c.firebasestorage.app",messagingSenderId:"64313005187",appId:"1:64313005187:web:10a1f39d77a2ed5c2677b6"};
+  var EMKEY='nrv-signin-email';
+  firebase.initializeApp(CFG);
+  var auth=firebase.auth(),fs=firebase.firestore(),FV=firebase.firestore.FieldValue;
+  fs.settings({ignoreUndefinedProperties:true,merge:true});
+
+  var me=null,myEmail='',role='',acc=null,bulk=0,resolveDb,started=false;
+  var dbReady=new Promise(function(r){resolveDb=r});
+  var cache={};
+  var clone=function(x){return x==null?null:JSON.parse(JSON.stringify(x))};
+  var strip=function(o){if(!o)return null;var x=clone(o);delete x._by;delete x._name;delete x._at;return x};
+  var fixErr=function(e){var n=new Error((e&&e.message)||String(e));n.code=String((e&&e.code)||'').replace(/-/g,'_');throw n};
+  var stampOf=function(){return {_by:myEmail,_name:(me&&me.displayName)||'',_at:FV.serverTimestamp()}};
+  var logEntry=function(col,id,op,before,after){return {at:FV.serverTimestamp(),by:myEmail,name:(me&&me.displayName)||'',col:col,id:id,op:op,before:strip(before),after:strip(after)}};
+
+  // one save = the record (stamped) + its change-log entry, written together
+  function write(col,id,op,data){
+    var ref=fs.collection(col).doc(id),key=col+'/'+id,before=cache[key]||null,after=null,b=fs.batch();
+    if(op==='set'){after=clone(data);var d=Object.assign({},data,stampOf());delete d.id;b.set(ref,d)}
+    else if(op==='update'){after=Object.assign({},clone(before)||{},clone(data));b.update(ref,Object.assign({},data,stampOf()))}
+    else b.delete(ref);
+    if(!bulk)b.set(fs.collection('log').doc(),logEntry(col,id,op==='delete'?'delete':(before?'change':'add'),before,after));
+    return b.commit().then(function(){if(op==='delete')delete cache[key];else cache[key]=after},fixErr);
+  }
+  var remember=function(col,s){s.docChanges().forEach(function(c){var k=col+'/'+c.doc.id;if(c.type==='removed')delete cache[k];else cache[k]=c.doc.data()});return s};
+  function coll(col){
+    var c=fs.collection(col);
+    return {
+      doc:function(id){return {set:function(d){return write(col,id,'set',d)},update:function(f){return write(col,id,'update',f)},delete:function(){return write(col,id,'delete')}}},
+      where:function(f,op,v){return {onSnapshot:function(cb,err){return c.where(f,op,v).onSnapshot(function(s){cb(remember(col,s))},err)}}},
+      get:function(){return c.get().then(function(s){s.docs.forEach(function(d){cache[col+'/'+d.id]=d.data()});return s},fixErr)},
+      onSnapshot:function(cb,err){return c.onSnapshot(function(s){cb(remember(col,s))},err)}
+    };
+  }
+  var db={collection:coll,doc:function(p){var a=p.split('/'),col=a[0],id=a[1],r=fs.doc(p);return {
+    set:function(d){return write(col,id,'set',d)},update:function(f){return write(col,id,'update',f)},delete:function(){return write(col,id,'delete')},
+    onSnapshot:function(cb,err){return r.onSnapshot(function(s){if(s.exists)cache[p]=s.data();else delete cache[p];cb(s)},err)}
+  }}};
+  // Print PDF and Export Backup: files go straight to the Downloads folder
+  var downloads={save:function(x){var a=document.createElement('a'),u=URL.createObjectURL(x.data);a.href=u;a.download=x.filename||'download';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000);return Promise.resolve({status:'saved'})}};
+  window.claude={use:function(n){return n==='db'?dbReady:n==='downloads'?Promise.resolve(downloads):Promise.resolve(null)}};
+
+  /* ---------- small UI helpers ---------- */
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+  var css=document.createElement('style');
+  css.textContent=
+   '#fbgate{position:fixed;inset:0;z-index:10000;background:var(--bg,#f4f5f7);color:var(--ink,#1e2731);display:flex;align-items:center;justify-content:center;padding:20px;font-family:inherit}'+
+   '#fbgate .box{width:min(440px,100%);background:var(--card,#fff);border:1px solid var(--line,#dbe0e6);border-radius:14px;padding:26px 26px 22px;box-shadow:0 10px 30px rgba(0,0,0,.12)}'+
+   '#fbgate h1{margin:0 0 4px;font-size:24px}#fbgate p{margin:10px 0;line-height:1.45;color:var(--mut,#5d6873)}#fbgate p.ok{color:#1f7a3a}#fbgate p.bad{color:#c0392b}'+
+   '#fbgate input{width:100%;box-sizing:border-box;min-height:44px;font:inherit;padding:0 12px;border:1.5px solid var(--line,#ccc);border-radius:9px;background:transparent;color:inherit;margin:6px 0 12px}'+
+   '#fbgate .row{display:flex;gap:8px;flex-wrap:wrap}#fbgate button{min-height:44px;padding:0 16px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer;border:1.5px solid var(--ink,#1e2731);background:transparent;color:inherit}'+
+   '#fbgate button.p{background:var(--ink,#1e2731);color:var(--card,#fff)}'+
+   '#fbbar{position:fixed;left:10px;bottom:10px;z-index:9000;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font:600 12.5px/1.2 system-ui,sans-serif;background:var(--card,#fff);color:var(--ink,#1e2731);border:1px solid var(--line,#dbe0e6);border-radius:999px;padding:4px 6px 4px 12px;box-shadow:0 2px 10px rgba(0,0,0,.12)}'+
+   '#fbbar button{font:inherit;border:1px solid var(--line,#ccc);background:transparent;color:inherit;border-radius:999px;padding:5px 10px;cursor:pointer}#fbbar .who{color:var(--mut,#5d6873);font-weight:600}'+
+   '#fbpanel{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:16px}'+
+   '#fbpanel .box{width:min(900px,100%);max-height:90vh;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#1e2731);border-radius:14px;border:1px solid var(--line,#dbe0e6);overflow:hidden}'+
+   '#fbpanel .hd{display:flex;gap:10px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line,#dbe0e6);flex-wrap:wrap}#fbpanel .hd h2{margin:0;font-size:20px;flex:1}'+
+   '#fbpanel .bd{overflow:auto;padding:12px 18px 18px}#fbpanel select,#fbpanel input,#fbpanel textarea{font:inherit;color:inherit;background:transparent;border:1.5px solid var(--line,#ccc);border-radius:8px;padding:6px 8px}'+
+   '#fbpanel button{font:inherit;font-weight:600;border:1.5px solid var(--ink,#1e2731);background:transparent;color:inherit;border-radius:9px;padding:7px 14px;cursor:pointer}#fbpanel button.p{background:var(--ink,#1e2731);color:var(--card,#fff)}'+
+   '#fbpanel table{border-collapse:collapse;width:100%;font-size:14px}#fbpanel td,#fbpanel th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line,#dbe0e6);vertical-align:top}#fbpanel th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut,#5d6873)}'+
+   '#fbpanel td.t{white-space:nowrap;color:var(--mut,#5d6873)}#fbpanel td.w{white-space:nowrap;font-weight:600}#fbpanel .hint{color:var(--mut,#5d6873);font-size:13px;margin:6px 0 12px}'+
+   '#fbpanel .acc{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}#fbpanel .acc label{display:flex;flex-direction:column;gap:4px;font-weight:600}#fbpanel textarea{min-height:150px;resize:vertical;font-size:13.5px}';
+  document.head.appendChild(css);
+
+  var gate=null;
+  function show(state,info){
+    if(!document.body){document.addEventListener('DOMContentLoaded',function(){show(state,info)});return}
+    if(!gate){gate=document.createElement('div');gate.id='fbgate';document.body.appendChild(gate)}
+    gate.hidden=false;info=info||{};
+    var h='<div class="box"><h1>Master Schedule</h1>';
+    if(state==='loading')h+='<p>Checking your sign-in…</p>';
+    else if(state==='email')h+='<p>Sign in with your work email. We email you a link: open it on this computer to sign in. No password needed.</p>'+
+      '<form id="fbf"><input id="fbe" type="email" required autocomplete="email" placeholder="you@company.com" value="'+esc(localStorage.getItem(EMKEY)||'')+'"><div class="row"><button class="p" type="submit">Email me a sign-in link</button></div></form>'+(info.msg?'<p class="bad">'+esc(info.msg)+'</p>':'');
+    else if(state==='sent')h+='<p class="ok">Sign-in link sent to <b>'+esc(info.email)+'</b>.</p><p>Open that email on this computer and click the link. It may take a minute to arrive; check Junk if you do not see it. You can close this tab.</p><div class="row"><button type="button" data-a="again">Use a different email</button></div>';
+    else if(state==='confirm')h+='<p>To finish signing in, type the email address the link was sent to.</p><form id="fbc"><input id="fbe" type="email" required autocomplete="email" placeholder="you@company.com"><div class="row"><button class="p" type="submit">Sign in</button></div></form>'+(info.msg?'<p class="bad">'+esc(info.msg)+'</p>':'');
+    else if(state==='noaccess')h+='<p>You are signed in as <b>'+esc(info.email)+'</b>, but this email has not been given access to the schedule yet.</p><p>Ask the schedule admin to add your email under <b>Access</b>, then reload this page.</p><div class="row"><button type="button" data-a="reload">Reload</button><button type="button" data-a="out">Sign out</button></div>';
+    else h+='<p class="bad">'+esc(info.msg||'Something went wrong.')+'</p><div class="row"><button type="button" data-a="reload">Try again</button><button type="button" data-a="out">Sign out</button></div>';
+    gate.innerHTML=h+'</div>';
+    var f=gate.querySelector('#fbf');
+    if(f)f.addEventListener('submit',function(e){e.preventDefault();var em=gate.querySelector('#fbe').value.trim().toLowerCase();if(!em)return;
+      var btn=f.querySelector('button');btn.disabled=true;btn.textContent='Sending…';
+      auth.sendSignInLinkToEmail(em,{url:location.origin+location.pathname,handleCodeInApp:true}).then(function(){localStorage.setItem(EMKEY,em);show('sent',{email:em})},
+        function(err){show('email',{msg:'Could not send the link ('+((err&&err.code)||'error')+'). Check the address and try again.'})})});
+    var c=gate.querySelector('#fbc');
+    if(c)c.addEventListener('submit',function(e){e.preventDefault();finishLink(gate.querySelector('#fbe').value.trim().toLowerCase())});
+    gate.querySelectorAll('[data-a]').forEach(function(b){b.addEventListener('click',function(){var a=b.dataset.a;
+      if(a==='again')show('email');else if(a==='reload')location.reload();else if(a==='out')auth.signOut().then(function(){location.reload()})})});
+    var inp=gate.querySelector('#fbe');if(inp)setTimeout(function(){inp.focus()},50);
+  }
+  function finishLink(em){
+    show('loading');
+    return auth.signInWithEmailLink(em,location.href).then(function(){
+      localStorage.setItem(EMKEY,em);
+      history.replaceState(null,'',location.pathname+location.hash);
+      listen();
+    },function(err){
+      var c=(err&&err.code)||'';
+      if(c==='auth/invalid-email')show('confirm',{msg:'That is not the email the link was sent to.'});
+      else if(c==='auth/invalid-action-code'||c==='auth/expired-action-code'){history.replaceState(null,'',location.pathname+location.hash);show('email',{msg:'That sign-in link has expired or was already used. Send a new one.'})}
+      else show('error',{msg:'Could not sign in ('+c+').'});
+    });
+  }
+  function listen(){if(started)return;started=true;auth.onAuthStateChanged(onUser)}
+
+  function onUser(u){
+    if(!u){me=null;show('email');return}
+    me=u;myEmail=(u.email||'').toLowerCase();
+    fs.doc('access/main').get().then(function(d){
+      acc=d.exists?d.data():null;
+      if(acc)cache['access/main']=acc;
+      // first sign-in of a project owner (named in firestore.rules): start the access lists with them as admin
+      if(!acc){var first={admins:[myEmail],editors:[],viewers:[],domains:[]};return write('access','main','set',first).then(function(){acc=first},function(){})}
+    }).then(function(){
+      if(!acc){show('noaccess',{email:myEmail});return}
+      var L=function(k){return (acc[k]||[]).map(function(x){return String(x).toLowerCase()})};
+      role=L('admins').indexOf(myEmail)>=0?'admin':L('editors').indexOf(myEmail)>=0?'editor':'viewer';
+      if(gate)gate.hidden=true;
+      try{if(role==='viewer'&&typeof S!=='undefined')S.canWrite=false}catch(e){}
+      wrapRestore();
+      bar();
+      resolveDb(db);
+    }).catch(function(err){
+      var c=(err&&err.code)||'';
+      if(c==='permission-denied'||c==='permission_denied')show('noaccess',{email:myEmail});
+      else show('error',{msg:'Could not reach the schedule database ('+(c||err)+'). Check your connection and try again.'});
+    });
+  }
+
+  // a whole backup restore is one History entry, not hundreds
+  function wrapRestore(){
+    try{
+      if(typeof restoreBackup!=='function'||restoreBackup.__fb)return;
+      var orig=restoreBackup;
+      var w=function(b){bulk++;var n={people:Object.keys(b.people||{}).length,units:Object.keys(b.units||{}).length,weeks:Object.keys(b.weeks||{}).length,changes:Object.keys(b.changes||{}).length,from:b.exported||''};
+        return Promise.resolve(orig(b)).then(function(r){bulk--;return fs.collection('log').add(logEntry('backup','restore','restore',null,n)).then(function(){return r},function(){return r})},function(e){bulk--;throw e})};
+      w.__fb=1;restoreBackup=w;
+    }catch(e){}
+  }
+
+  function bar(){
+    var b=document.getElementById('fbbar');if(!b){b=document.createElement('div');b.id='fbbar';document.body.appendChild(b)}
+    b.innerHTML='<span class="who" title="Signed in as '+esc(myEmail)+'">'+esc(myEmail)+' · '+(role==='admin'?'Admin':role==='editor'?'Editor':'View only')+'</span>'+
+      '<button type="button" data-b="hist" title="Who changed what, and when">History</button>'+
+      (role==='admin'?'<button type="button" data-b="acc" title="Choose who can view and who can edit the schedule">Access</button>':'')+
+      '<button type="button" data-b="out" title="Sign out of the Master Schedule on this computer">Sign out</button>';
+    b.querySelectorAll('[data-b]').forEach(function(x){x.addEventListener('click',function(){var a=x.dataset.b;
+      if(a==='hist')history_();else if(a==='acc')access();else if(a==='out')auth.signOut().then(function(){location.reload()})})});
+  }
+
+  function panel(title,head,body){
+    closePanel();var p=document.createElement('div');p.id='fbpanel';
+    p.innerHTML='<div class="box" role="dialog" aria-label="'+esc(title)+'"><div class="hd"><h2>'+esc(title)+'</h2>'+head+'<button type="button" data-x="1">Close</button></div><div class="bd">'+body+'</div></div>';
+    p.addEventListener('click',function(e){if(e.target===p||e.target.closest('[data-x]'))closePanel()});
+    document.body.appendChild(p);return p;
+  }
+  function closePanel(){var p=document.getElementById('fbpanel');if(p)p.remove()}
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')closePanel()});
+
+  /* ---------- History ---------- */
+  var gv=function(n){try{return eval(n)}catch(e){return undefined}};
+  function personName(pid){var Sx=gv('S');var p=Sx&&Sx.people&&Sx.people.find(function(x){return x.id===pid});return p?p.name:pid}
+  function hour(t){var f=gv('fmtT');return typeof f==='function'?f(t):String(t)}
+  function grp(g){var G=gv('GM');return G&&G[g]?G[g].full:g}
+  function dayOf(w,d){var x=new Date(w+'T12:00:00');x.setDate(x.getDate()+Number(d));return x.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}
+  var LBL={name:'name',days:'days per week',alt:'days (week 1 / week 2)',start:'start time',shift:'shift',unit:'truck',unit2:'backup truck',workFor:'main depot',workFor2:'secondary depot',off:'days off',agency:'agency',cls:'licence',dcls:'licence (driving)',active:'active',note:'note',depot:'truck parks at',kind:'role',az:'can drive AZ',type:'type',pallets:'pallets',
+    runs:'special runs',seats:'drivers needed',win:'start time windows',agMail:'agency emails',disp:'dispatch desks',xrules:'added rules',crules:'planner rules',prules:'truck size rules',stdOff:'standing rules switched off',stdEdit:'standing rule wording',agencies:'agency list'};
+  var DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  function val(k,v){if(v==null||v==='')return '–';if(k==='off'&&Array.isArray(v))return v.length?v.map(function(i){return DN[i]||i}).join(', '):'none';if(k==='start'&&typeof v==='number')return hour(v);
+    if(Array.isArray(v))return v.join(' / ');if(typeof v==='boolean')return v?'yes':'no';if(typeof v==='object')return '…';return String(v)}
+  function diff(a,b,keysOnly){a=a||{};b=b||{};var ks={};Object.keys(a).concat(Object.keys(b)).forEach(function(k){if(k.charAt(0)!=='_'&&k!=='id')ks[k]=1});
+    return Object.keys(ks).filter(function(k){return JSON.stringify(a[k])!==JSON.stringify(b[k])}).map(function(k){return keysOnly?(LBL[k]||k):(LBL[k]||k)+' '+val(k,a[k])+' → '+val(k,b[k])})}
+  function cell(o){if(!o)return 'back to the plan';var s=o.st;
+    if(s==='W'){var t=o.role==='dispatch'?'dispatching'+(o.dep?' at '+o.dep:''):'working';if(o.t!=null&&o.t!=='')t+=' from '+hour(o.t);if(o.grp)t+=', '+grp(o.grp);if(o.u)t+=', truck '+o.u;if(o.run)t+=', special run';if(o.note)t+=' ('+o.note+')';return t}
+    if(s==='O')return 'off';if(s==='S')return 'sick'+(o.cover?', covered by '+personName(o.cover):'');if(s==='V')return 'on vacation';return s||'changed'}
+  function describe(e){
+    var a=e.after,b=e.before,id=e.id||'';
+    if(e.col==='ov'){var p=id.split('_');return personName(p[1])+', '+dayOf(p[0],p[2])+': '+(e.op==='delete'?'back to the plan':cell(a))}
+    if(e.col==='people'){var n=(a&&a.name)||(b&&b.name)||id;if(e.op==='delete')return 'Removed '+n+' from the roster';if(e.op==='add')return 'Added '+n+' to the roster';var d=diff(b,a);return n+': '+(d.length?d.join('; '):'saved')}
+    if(e.col==='units'){if(e.op==='delete')return 'Removed truck '+id;if(e.op==='add')return 'Added truck '+id;var d2=diff(b,a);return 'Truck '+id+': '+(d2.length?d2.join('; '):'saved')}
+    if(e.col==='wk'){var wl=new Date(id+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});return e.op==='delete'?'Removed the created week of '+wl:e.op==='add'?'Created the schedule for the week of '+wl:'Changed the created week of '+wl}
+    if(e.col==='config'){var d3=diff(b,a,true);return 'Settings: '+(d3.length?d3.join(', ')+' changed':'saved')}
+    if(e.col==='access'){var out=[];['admins','editors','viewers','domains'].forEach(function(k){var x=(b&&b[k])||[],y=(a&&a[k])||[];
+      y.filter(function(v){return x.indexOf(v)<0}).forEach(function(v){out.push('added '+v+' to '+k)});x.filter(function(v){return y.indexOf(v)<0}).forEach(function(v){out.push('removed '+v+' from '+k)})});return 'Access: '+(out.length?out.join('; '):'saved')}
+    if(e.col==='backup')return 'Restored a backup'+(a?' ('+a.people+' people, '+a.units+' trucks, '+a.weeks+' created weeks, '+a.changes+' day changes'+(a.from?', from '+a.from:'')+')':'');
+    return e.col+'/'+id+' '+e.op;
+  }
+  function history_(){
+    var p=panel('History','<select id="fbr" title="How far back to look"><option value="2">Last 2 days</option><option value="14" selected>Last 2 weeks</option><option value="62">Last 2 months</option><option value="400">Last year</option></select><input id="fbq" type="search" placeholder="Filter by name, driver, day…" title="Shows only rows containing this text">',
+      '<p class="hint" id="fbh">Loading…</p><table><thead><tr><th>When</th><th>Who</th><th>What changed</th></tr></thead><tbody id="fbt"></tbody></table>');
+    var rows=[];
+    function draw(){var q=(p.querySelector('#fbq').value||'').toLowerCase();var L=rows.filter(function(r){return !q||r.txt.toLowerCase().indexOf(q)>=0});
+      p.querySelector('#fbt').innerHTML=L.map(function(r){return '<tr><td class="t">'+esc(r.when)+'</td><td class="w" title="'+esc(r.by)+'">'+esc(r.who)+'</td><td>'+esc(r.what)+'</td></tr>'}).join('')||'<tr><td colspan="3">No changes in this period.</td></tr>';
+      p.querySelector('#fbh').textContent=L.length+' change'+(L.length===1?'':'s')+(rows.length>=500?' (newest 500 shown: pick a shorter period or filter)':'')+'. Newest first. Entries cannot be edited or deleted.'}
+    function load(){var days=Number(p.querySelector('#fbr').value),since=new Date(Date.now()-days*864e5);p.querySelector('#fbh').textContent='Loading…';
+      fs.collection('log').where('at','>=',since).orderBy('at','desc').limit(500).get().then(function(s){
+        rows=s.docs.map(function(d){var e=d.data(),t=e.at&&e.at.toDate?e.at.toDate():new Date();var what=describe(e);
+          return {when:t.toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),by:e.by||'',who:e.name||e.by||'',what:what,txt:[e.name,e.by,what].join(' ')}});draw()},
+        function(err){p.querySelector('#fbh').textContent='Could not load the history ('+((err&&err.code)||err)+').'})}
+    p.querySelector('#fbr').addEventListener('change',load);p.querySelector('#fbq').addEventListener('input',draw);load();
+  }
+
+  /* ---------- Access (admins only) ---------- */
+  function access(){
+    var a=cache['access/main']||acc||{};
+    var ta=function(k,label,hint){return '<label>'+label+'<span class="hint" style="margin:0;font-weight:400">'+hint+'</span><textarea id="fa-'+k+'" spellcheck="false">'+esc((a[k]||[]).join('\n'))+'</textarea></label>'};
+    var p=panel('Access','','<p class="hint">One email address per line. Everyone signs in with their own email. The project owners named in the security rules always have admin rights.</p>'+
+      '<div class="acc">'+ta('admins','Admins','Edit, and change these lists')+ta('editors','Editors','Can change the schedule')+ta('viewers','Viewers','Can only look')+ta('domains','Whole email domains (view only)','e.g. burnacproduce.com: anyone with that email can look')+'</div>'+
+      '<p class="hint" id="fam"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" data-x="1">Cancel</button><button type="button" class="p" id="fas">Save access</button></div>');
+    p.querySelector('#fas').addEventListener('click',function(){
+      var get=function(k,dom){return p.querySelector('#fa-'+k).value.split(/[\s,;]+/).map(function(x){x=x.trim().toLowerCase();if(dom)x=x.replace(/^@/,'');return x}).filter(function(x){return dom?/^[a-z0-9.-]+\.[a-z]{2,}$/.test(x):/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(x)}).filter(function(x,i,arr){return arr.indexOf(x)===i})};
+      var next={admins:get('admins'),editors:get('editors'),viewers:get('viewers'),domains:get('domains',true)};
+      var btn=this;btn.disabled=true;btn.textContent='Saving…';
+      write('access','main','set',next).then(function(){acc=next;closePanel();try{toast('Access saved')}catch(e){}},function(err){btn.disabled=false;btn.textContent='Save access';p.querySelector('#fam').textContent='Could not save ('+(err.code||err.message)+').'});
+    });
+  }
+
+  /* ---------- start ---------- */
+  function start(){
+    show('loading');
+    if(auth.isSignInWithEmailLink(location.href)){
+      var em=localStorage.getItem(EMKEY);
+      if(em)finishLink(em);else show('confirm');
+      return;
+    }
+    listen();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+})();

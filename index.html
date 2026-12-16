@@ -1,386 +1,247 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
 <script>
-// ===== Schedule data, built in (taken from the shared Master Schedule on 2026-12-16) =====
-window.NRV_DATA={
-"taken":"2026-12-16",
-"people":[
-{"id":"d01","active":true,"agency":"ONSTAFF","alt":[5,4],"az":false,"cls":"AZ","days":5,"depot":"","kind":"driver","name":"Abdirisaq Ali","note":"","off":[],"shift":"PM","start":"","workFor":""},
-{"id":"d02","active":true,"agency":"MLD","alt":null,"az":false,"cls":"AZ","days":5,"depot":"KEL","kind":"driver","name":"Abukar Mahad","note":"","off":[5,6],"shift":"AM","start":6,"unit":"180","workFor":"ZMA","workFor2":"KF"},
-{"id":"d03","active":true,"agency":"MLD","alt":[5,4],"az":false,"cls":"DZ","days":5,"depot":"ZEN","kind":"driver","name":"Ahmed Osman","note":"","off":[4,5],"shift":"AM","start":6,"unit":"812","workFor":""},
-{"id":"d04","active":true,"agency":"GS","alt":null,"az":false,"cls":"AZ","days":4,"depot":"KEL","kind":"driver","name":"Ali Riaz","note":"","off":[0,1],"shift":"NT","start":18,"unit":"201","workFor":"ZEN"},
-{"id":"d05","active":true,"agency":"ONSTAFF","alt":null,"az":false,"cls":"BOTH","days":4,"depot":"","kind":"driver","name":"Asyar Abdi","note":"","off":[5],"shift":"AM","start":10,"unit":"170","unit2":"802","workFor":""},
-{"id":"d06","active":true,"agency":"ONSTAFF","alt":null,"az":false,"cls":"DZ","days":4,"depot":"KEL","kind":"driver","name":"Balraj Singh","note":"","off":[5,6],"shift":"AM","start":7,"unit":"801","workFor":""},
-{"id":"d07","active":true,"agency":"MLD","alt":null,"az":false,"cls":"AZ","days":4,"depot":"KEL","kind":"driver","name":"David To","note":"","off":[1,2,3],"shift":"NT","start":18,"workFor":"ZEN"},
-{"id":"d08","active":true,"agency":"ONSTAFF","alt":null,"az":false,"cls":"DZ","days":5,"depot":"ZEN","kind":"driver","name":"Deqow Hassan","note":"","off":[4,5],"shift":"AM","start":6,"unit":"808","workFor":"PRO","workFor2":"ZMD"},
-{"id":"d09","active":true,"agency":"NRV","alt":null,"az":false,"cls":"DZ","days":4,"depot":"","kind":"driver","name":"Dilbara Aujla","note":"","off":[0,5,6],"shift":"AM","start":7,"unit":"194","workFor":""},
-{"id":"d10","active":true,"agency":"MLD","alt":null,"az":false,"cls":"BOTH","days":3,"depot":"","kind":"driver","name":"Ehab Salem","note":"","off":[],"shift":"AM","start":9,"workFor":""},
-{"id":"d11","active":true,"agency":"GS","alt":null,"az":false,"cls":"BOTH","days":5,"depot":"","kind":"driver","name":"Ehsanullah Naibkhail","note":"","off":[0,1],"shift":"AM","start":7,"unit":"174","unit2":"196","workFor":""},
-{"id":"d12","active":true,"agency":"NRV","alt":null,"az":false,"cls":"AZ","days":5,"depot":"KEL","kind":"driver","name":"Firmin Kahindo-Mapera","note":"","off":[0,1],"shift":"AM","start":5,"unit":"203","workFor":"ZMA"},
-{"id":"d13","active":true,"agency":"MLD","alt":null,"az":false,"cls":"DZ","days":4,"depot":"","kind":"driver","name":"Gurpreet Singh","note":"","off":[],"shift":"AM","start":"","unit":"806","workFor":""},
-{"id":"d14","active":true,"agency":"NRV","alt":null,"az":false,"cls":"DZ","days":5,"depot":"PRO","kind":"driver","name":"Howard Lee","note":"","off":[0,6],"shift":"AM","start":6,"unit":"804","workFor":"PRO"},
-{"id":"d15","active":true,"agency":"ONSTAFF","alt":null,"az":false,"cls":"AZ","days":5,"depot":"","kind":"driver","name":"Huuf Abdi","note":"","off":[4,5],"shift":"AM","start":8,"unit":"175","workFor":""},
-{"id":"d16","active":true,"agency":"MLD","alt":null,"az":false,"cls":"AZ","days":4,"depot":"","kind":"driver","name":"Ibrahim Hared","note":"","off":[],"shift":"NT","start":18,"workFor":""},
-{"id":"d17","active":true,"agency":"MLD","alt":null,"az":false,"cls":"DZ","days":5,"depot":"ZEN","kind":"driver","name":"Jagdeep Singh","note":"","off":[2,6],"shift":"AM","start":6,"unit":"809","workFor":"PRO","workFor2":"KD"},
-{"id":"d18","active":true,"agency":"MLD","alt":null,"az":false,"cls":"DZ","days":4,"depot":"KEL","kind":"driver","name":"Jashanpreet Walia","note":"","off":[0],"shift":"AM","start":9,"unit":"811","workFor":"KD"},
-{"id":"d19","active":true,"agency":"MLD","alt":null,"az":false,"cls":"DZ","days":5,"depot":"","kind":"driver","name":"Jaswinder Dhaliwal","note":"","off":[3,4],"shift":"AM","start":6,"unit":"193","workFor":"KD","workFor2":"PRO"},
-{"id":"d20","active":true,"agency":"MLD","alt":null,"az":false,"cls":"DZ","days":5,"depot":"ZEN","kind":"driver","name":"Kenneth Ramcharran","note":"","off":[0,1],"shift":"AM","start":8,"unit":"OWN","unit2":"","workFor":"ZMD"},
-{"id":"d21","active":true,"agency":"ONSTAFF","alt":null,"az":false,"cls":"DZ","days":5,"depot":"","kind":"driver","name":"Mahad Shire","note":"","off":[4,5],"shift":"AM","start":6,"unit":"196","workFor":"KD","workFor2":"PRO"},
-{"id":"d22","active":true,"agency":"MLD","alt":null,"az":false,"cls":"DZ","days":4,"depot":"KEL","kind":"driver","name":"Mark Persaud","note":"","off":[3,6],"shift":"AM","start":8,"unit":"800","workFor":"KD"},
-{"id":"d23","active":true,"agency":"MLD","alt":null,"az":false,"cls":"AZ","days":5,"depot":"","kind":"driver","name":"Mital Patel","note":"","off":[3,6],"shift":"AM","start":10,"unit":"173","workFor":"KF"},
-{"id":"d24","active":true,"agency":"NRV","alt":null,"az":false,"cls":"AZ","days":5,"depot":"KEL","kind":"driver","name":"Mohammad Shahbazi","note":"","off":[0,6],"shift":"AM","start":8,"unit":"205","workFor":"KF"},
-{"id":"d25","active":true,"agency":"MLD","alt":null,"az":false,"cls":"BOTH","days":5,"depot":"","kind":"driver","name":"Moulid Borw","note":"","off":[4,5],"shift":"AM","start":9,"unit":"","workFor":""},
-{"id":"d26","active":true,"agency":"MLD","alt":null,"az":false,"cls":"AZ","days":5,"depot":"","kind":"driver","name":"Noor Abdinasir","note":"","off":[1,2],"shift":"PM","start":13,"unit":"176","workFor":"KF"},
-{"id":"d27","active":true,"agency":"GS","alt":null,"az":false,"cls":"AZ","days":5,"depot":"KEL","kind":"driver","name":"Omar Abdishakur","note":"","off":[5,6],"shift":"AM","start":6,"unit":"179","unit2":"179","workFor":"ZEN"},
-{"id":"d28","active":true,"agency":"MLD","alt":null,"az":false,"cls":"AZ","days":5,"depot":"","kind":"driver","name":"Pulkit Pulkit","note":"","off":[3,6],"shift":"PM","start":14,"workFor":""},
-{"id":"d29","active":true,"agency":"ONSTAFF","alt":[5,4],"az":false,"cls":"DZ","days":5,"depot":"","kind":"driver","name":"Qadar Aden","note":"","off":[],"shift":"AM","start":9,"unit":"191","workFor":"KD"},
-{"id":"d30","active":true,"agency":"GS","alt":null,"az":false,"cls":"BOTH","days":5,"depot":"","kind":"driver","name":"Rahul Kumar","note":"","off":[0,6],"shift":"AM","start":8,"workFor":""},
-{"id":"d31","active":true,"agency":"NRV","alt":null,"az":false,"cls":"DZ","days":5,"depot":"","kind":"driver","name":"Ricardo Garcia","note":"","off":[0,6],"shift":"AM","start":6,"unit":"195","workFor":"KD"},
-{"id":"d32","active":true,"agency":"NRV","alt":null,"az":false,"cls":"AZ","days":5,"depot":"","kind":"driver","name":"Robert Pucl","note":"","off":[0,6],"shift":"AM","start":6,"unit":"201","workFor":"ZMA"},
-{"id":"d33","active":true,"agency":"ONSTAFF","alt":null,"az":false,"cls":"AZ","days":5,"depot":"KEL","kind":"driver","name":"Saeid Hosseini","note":"","off":[3,6],"shift":"PM","start":12,"workFor":"ZEN"},
-{"id":"d34","active":true,"agency":"MLD","alt":[3,4],"az":false,"cls":"DZ","days":3,"depot":"","kind":"driver","name":"Shabaan Hasan","note":"","off":[],"shift":"AM","start":9,"unit":"802","workFor":""},
-{"id":"d35","active":true,"agency":"MLD","alt":null,"az":false,"cls":"AZ","days":5,"depot":"KEL","kind":"driver","name":"Shah Nawaz","note":"","off":[1,2],"shift":"AM","start":6,"unit":"177","workFor":"ZEN"},
-{"id":"d36","active":true,"agency":"MLD","alt":null,"az":false,"cls":"BOTH","days":5,"depot":"","kind":"driver","name":"Shejad Hanslod","note":"","off":[5,6],"shift":"AM","start":8,"unit":"172","workFor":"KEL"},
-{"id":"d37","active":true,"agency":"MLD","alt":null,"az":false,"cls":"BOTH","days":5,"depot":"","kind":"driver","name":"Sourabh Malik","note":"","off":[1,2],"shift":"AM","start":6,"workFor":"ZEN","workFor2":"KEL"},
-{"id":"d38","active":true,"agency":"ONSTAFF","alt":null,"az":false,"cls":"DZ","days":5,"depot":"","kind":"driver","name":"Syed Ali","note":"","off":[1,2],"shift":"AM","start":7,"unit":"192","workFor":"KD","workFor2":"PRO"},
-{"id":"d39","active":true,"agency":"MLD","alt":null,"az":false,"cls":"DZ","days":5,"depot":"","kind":"driver","name":"Umer Hafeji","note":"","off":[5,6],"shift":"AM","start":7,"unit":"807","workFor":"KD"},
-{"id":"d40","active":true,"agency":"GS","alt":null,"az":false,"cls":"AZ","days":3,"depot":"","kind":"driver","name":"Vishal Bansal","note":"","off":[2,3],"shift":"NT","start":19,"workFor":""},
-{"id":"d42","active":true,"agency":"MLD","alt":null,"az":false,"cls":"AZ","days":5,"depot":"KEL","kind":"driver","name":"Yusuf Abdirahman","note":"","off":[4,5],"shift":"AM","start":8,"unit":"181","workFor":"ZEN","workFor2":"KEL"},
-{"id":"pmxnz85xo","active":true,"agency":"GS","alt":[5,5],"az":false,"cls":"AZ","days":5,"dcls":"","depot":"KEL","kind":"driver","name":"Roble Hassan","note":"","off":[],"shift":"PM","start":17,"unit":"","unit2":"","workFor":"","workFor2":""},
-{"id":"pmxozzo7d","active":true,"agency":"MLD","alt":[5,5],"az":false,"cls":"AZ","days":5,"dcls":"","depot":"KEL","kind":"driver","name":"Maheshinder Singh","note":"","off":[0,6],"shift":"NT","start":19,"unit":"","unit2":"","workFor":"ZNA","workFor2":""},
-{"id":"pmxp1ejtv","active":true,"agency":"ONSTAFF","alt":[1,2],"az":false,"cls":"DZ","days":1,"dcls":"","depot":"KEL","kind":"driver","name":"Bhupinder Mann","note":"","off":[1,2,3,4,5],"shift":"AM","start":8,"unit":"","unit2":"","workFor":"KD","workFor2":""},
-{"id":"x01","active":true,"agency":"ONSTAFF","alt":null,"az":false,"cls":"","days":5,"depot":"ZEN","kind":"dispatcher","name":"Abdirisaq Mo","note":"","off":[0,1],"shift":"NT","start":17,"workFor":""},
-{"id":"x02","active":true,"agency":"GS","alt":null,"az":true,"cls":"","days":5,"depot":"KEL","kind":"dispatcher","name":"Vijay Vijay","note":"","off":[1,2],"shift":"AM","start":"","workFor":""},
-{"id":"x03","active":true,"agency":"ONSTAFF","alt":null,"az":true,"cls":"","days":5,"depot":"ZEN","kind":"dispatcher","name":"Cabdirashid Buule","note":"","off":[1,4,5],"shift":"NT","start":17,"workFor":""},
-{"id":"x04","active":true,"agency":"NRV","alt":[4,3],"az":false,"cls":"","days":4,"dcls":"DZ","depot":"ZEN","kind":"dispatcher","name":"Sujeev Kula","note":"Alternates 4 and 3 days with Shahzab Ali","off":[5,6],"shift":"AM","start":5,"workFor":""},
-{"id":"x05","active":true,"agency":"NRV","alt":[3,4],"az":false,"cls":"","days":3,"depot":"ZEN","kind":"dispatcher","name":"Shahzab Ali","note":"Alternates 3 and 4 days with Sujeev Kula","off":[0,1,2],"shift":"AM","start":5,"workFor":""},
-{"id":"x06","active":true,"agency":"ONSTAFF","alt":null,"az":true,"cls":"","days":5,"depot":"ZEN","kind":"dispatcher","name":"Harmanpreet Singh","note":"","off":[0,6],"shift":"NT","start":17,"workFor":""},
-{"id":"x07","active":true,"agency":"MLD","alt":null,"az":true,"cls":"","days":5,"depot":"KEL","kind":"dispatcher","name":"Harmandeep Singh","note":"","off":[0,6],"shift":"AM","start":"","workFor":""}
-],
-"units":[
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"170"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"172"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"173"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"174"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"175"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"176"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"177"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"179"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"180"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"181"},
-{"active":true,"depot":"KEL","note":"","pallets":8,"type":"S","unit":"191"},
-{"active":true,"depot":"KEL","note":"","pallets":8,"type":"S","unit":"192"},
-{"active":true,"depot":"KEL","note":"","pallets":8,"type":"S","unit":"193"},
-{"active":true,"depot":"ZEN","note":"","pallets":8,"type":"S","unit":"194"},
-{"active":true,"depot":"KEL","note":"","pallets":8,"type":"S","unit":"195"},
-{"active":true,"depot":"KEL","note":"","pallets":8,"type":"S","unit":"196"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"201"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"202"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"203"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"204"},
-{"active":true,"depot":"KEL","note":"","type":"T","unit":"205"},
-{"active":true,"depot":"KEL","note":"","pallets":8,"type":"S","unit":"800"},
-{"active":true,"depot":"KEL","note":"","pallets":8,"type":"S","unit":"801"},
-{"active":true,"depot":"KEL","note":"","pallets":8,"type":"S","unit":"802"},
-{"active":true,"depot":"ZEN","note":"","pallets":8,"type":"S","unit":"803"},
-{"active":true,"depot":"PRO","note":"","pallets":8,"type":"S","unit":"804"},
-{"active":false,"depot":"KEL","note":"","pallets":8,"type":"S","unit":"805"},
-{"active":true,"depot":"ZEN","note":"","pallets":8,"type":"S","unit":"806"},
-{"active":true,"depot":"KEL","note":"","pallets":12,"type":"S","unit":"807"},
-{"active":true,"depot":"ZEN","note":"","pallets":12,"type":"S","unit":"808"},
-{"active":true,"depot":"ZEN","note":"","pallets":12,"type":"S","unit":"809"},
-{"active":false,"depot":"KEL","note":"","pallets":12,"type":"S","unit":"810"},
-{"active":true,"depot":"KEL","note":"","pallets":12,"type":"S","unit":"811"},
-{"active":true,"depot":"ZEN","note":"","pallets":12,"type":"S","unit":"812"},
-{"active":true,"depot":"ZEN","note":"","pallets":14,"type":"S","unit":"OWN"}
-],
-"config":{"agMail":{"GS":["DriverOps@godspeedgroup.ca","dispatch@burnacproduce.com"],"MLD":["mld.trucking07@gmail.com","dispatch@burnacproduce.com"],"ONSTAFF":["info@onstaffemployment.com","dispatch@burnacproduce.com"],"SCHEDULE":["dispatch@burnacproduce.com","EClarke@burnacproduce.com","MarketSupervisors@burnacproduce.com","RPenaloza@rite-pakproduce.com","VBisogno@provincialfruit.com","edemeti@burnacproduce.com"]},"crules":[],"runs":[{"c":"AZ","days":[true,true,true,true,true,true,true],"g":"ZMA","id":"sobeys","note":"Sobeys","t":12},{"c":"AZ","days":[false,false,false,true,false,false,false],"g":"KF","id":"guelph","note":"Fresh Box","t":5}],"seats":{"KD":{"AZ":[0,0,0,0,0,0,0],"DZ":[8,8,8,7,8,8,8]},"KF":{"AZ":[7,7,7,8,7,7,7],"DZ":[0,0,0,0,0,0,0]},"PRO":{"AZ":[0,1,1,1,1,1,0],"DZ":[3,3,3,3,4,4,0]},"ZMA":{"AZ":[4,4,4,4,4,4,3],"DZ":[0,0,0,0,0,0,0]},"ZMD":{"AZ":[2,2,2,2,2,2,2],"DZ":[1,1,1,1,1,1,1]},"ZNA":{"AZ":[3,3,3,3,3,3,3],"DZ":[0,0,0,0,0,0,0]}},"win":{"KD":[6,9],"KF":[6,15],"PRO":[6,7],"ZMA":[5,6],"ZMD":[6,8],"ZNA":[17,20]},"xrules":[""]},
-"wk":{"2026-12-13":{"created":"2026-12-11 19:00","disp":{"KEL":1,"ZENAM":1,"ZENNT":1},"rows":{
-"d01":{"alt":[5,4],"az":false,"cls":"AZ","days":5,"dcls":"","depot":"","grp":["ZMA","ZMA","ZMA","","","ZMA","ZMA"],"home":"","kind":"driver","moved":[],"name":"Abdirisaq Ali","note":"","pinned":false,"req":[false,false,false,false,false,false,false],"role":null,"run":["sobeys","sobeys","sobeys","","","sobeys","sobeys"],"seat":["AZ","AZ","AZ","","","AZ","AZ"],"shift":"PM","short":[],"start":12,"unit":"","unit2":"","work":[true,true,true,false,false,true,true],"workFor":"","workFor2":""},
-"d02":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"KEL","grp":["ZMA","ZMA","ZMA","KF","ZMA","",""],"home":"180","kind":"driver","moved":[],"name":"Abukar Mahad","note":"","pinned":true,"req":[false,false,false,false,false,true,true],"role":null,"run":["","","","guelph","","",""],"seat":["AZ","AZ","AZ","AZ","AZ","",""],"shift":"AM","short":[],"start":6,"unit":"180","unit2":"","work":[true,true,true,true,true,false,false],"workFor":"ZMA","workFor2":"KF"},
-"d03":{"alt":[5,4],"az":false,"cls":"DZ","days":5,"dcls":"","depot":"ZEN","grp":["ZMD","","PRO","KD","","","KD"],"home":"812","kind":"driver","moved":[],"name":"Ahmed Osman","note":"","pinned":true,"req":[false,false,false,false,true,true,false],"role":null,"run":["","","","","","",""],"seat":["DZ","","DZ","DZ","","","DZ"],"shift":"AM","short":[1],"start":6,"unit":"812","unit2":"","work":[true,false,true,true,false,false,true],"workFor":"","workFor2":""},
-"d04":{"alt":null,"az":false,"cls":"AZ","days":4,"dcls":"","depot":"KEL","grp":["","","ZNA","ZNA","ZNA","",""],"home":"201","kind":"driver","moved":[],"name":"Ali Riaz","note":"","pinned":true,"req":[true,true,false,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["","","AZ","AZ","AZ","",""],"shift":"NT","short":[6],"start":18,"unit":"201","unit2":"","work":[false,false,true,true,true,false,false],"workFor":"ZEN","workFor2":""},
-"d05":{"alt":null,"az":false,"cls":"BOTH","days":4,"dcls":"","depot":"","grp":["","ZMD","KF","","KD","","KF"],"home":"170","kind":"driver","moved":[],"name":"Asyar Abdi","note":"","pinned":true,"req":[false,false,false,false,false,true,false],"role":null,"run":["","","","","","",""],"seat":["","DZ","AZ","","DZ","","AZ"],"shift":"AM","short":[],"start":8,"unit":"170","unit2":"802","work":[false,true,true,false,true,false,true],"workFor":"","workFor2":""},
-"d06":{"alt":null,"az":false,"cls":"DZ","days":4,"dcls":"","depot":"KEL","grp":["KD","KD","","PRO","KD","",""],"home":"801","kind":"driver","moved":[],"name":"Balraj Singh","note":"","pinned":true,"req":[false,false,false,false,false,true,true],"role":null,"run":["","","","","","",""],"seat":["DZ","DZ","","DZ","DZ","",""],"shift":"AM","short":[],"start":7,"unit":"801","unit2":"","work":[true,true,false,true,true,false,false],"workFor":"","workFor2":""},
-"d07":{"alt":null,"az":false,"cls":"AZ","days":4,"dcls":"","depot":"KEL","grp":["ZNA","","","","ZNA","ZNA","ZNA"],"home":"204","kind":"driver","moved":[],"name":"David To","note":"","pinned":false,"req":[false,true,true,true,false,false,false],"role":null,"run":["","","","","","",""],"seat":["AZ","","","","AZ","AZ","AZ"],"shift":"NT","short":[],"start":18,"unit":"","unit2":"","work":[true,false,false,false,true,true,true],"workFor":"ZEN","workFor2":""},
-"d08":{"alt":null,"az":false,"cls":"DZ","days":5,"dcls":"","depot":"ZEN","grp":["PRO","PRO","PRO","","","","ZMD"],"home":"808","kind":"driver","moved":[],"name":"Deqow Hassan","note":"","pinned":true,"req":[false,false,false,false,true,true,false],"role":null,"run":["","","","","","",""],"seat":["DZ","DZ","DZ","","","","DZ"],"shift":"AM","short":[3],"start":6,"unit":"808","unit2":"","work":[true,true,true,false,false,false,true],"workFor":"PRO","workFor2":"ZMD"},
-"d09":{"alt":null,"az":false,"cls":"DZ","days":4,"dcls":"","depot":"","grp":["","KD","KD","KD","PRO","",""],"home":"194","kind":"driver","moved":[],"name":"Dilbara Aujla","note":"","pinned":true,"req":[true,false,false,false,false,true,true],"role":null,"run":["","","","","","",""],"seat":["","DZ","DZ","DZ","DZ","",""],"shift":"AM","short":[],"start":7,"unit":"194","unit2":"","work":[false,true,true,true,true,false,false],"workFor":"","workFor2":""},
-"d10":{"alt":null,"az":false,"cls":"BOTH","days":3,"dcls":"","depot":"","grp":["","KF","","","","KF","KF"],"home":"803","kind":"driver","moved":[],"name":"Ehab Salem","note":"","pinned":false,"req":[false,false,false,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["","AZ","","","","AZ","AZ"],"shift":"AM","short":[],"start":9,"unit":"","unit2":"","work":[false,true,false,false,false,true,true],"workFor":"","workFor2":""},
-"d11":{"alt":null,"az":false,"cls":"BOTH","days":5,"dcls":"","depot":"","grp":["","","","KF","PRO","PRO","KD"],"home":"174","kind":"driver","moved":[],"name":"Ehsanullah Naibkhail","note":"","pinned":true,"req":[true,true,false,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["","","","AZ","AZ","AZ","DZ"],"shift":"AM","short":[2],"start":7,"unit":"174","unit2":"196","work":[false,false,false,true,true,true,true],"workFor":"","workFor2":""},
-"d12":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"KEL","grp":["ZMA","","","ZMA","ZMA","ZMA","ZMA"],"home":"203","kind":"driver","moved":[],"name":"Firmin Kahindo-Mapera","note":"","pinned":true,"req":[false,true,true,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["AZ","","","AZ","AZ","AZ","AZ"],"shift":"AM","short":[],"start":5,"unit":"203","unit2":"","work":[true,false,false,true,true,true,true],"workFor":"ZMA","workFor2":""},
-"d13":{"alt":null,"az":false,"cls":"DZ","days":4,"dcls":"","depot":"","grp":["PRO","","KD","","PRO","PRO",""],"home":"806","kind":"driver","moved":[],"name":"Gurpreet Singh","note":"","pinned":true,"req":[false,false,false,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["DZ","","DZ","","DZ","DZ",""],"shift":"AM","short":[],"start":6,"unit":"806","unit2":"","work":[true,false,true,false,true,true,false],"workFor":"","workFor2":""},
-"d14":{"alt":null,"az":false,"cls":"DZ","days":5,"dcls":"","depot":"PRO","grp":["","PRO","PRO","PRO","PRO","PRO",""],"home":"804","kind":"driver","moved":[],"name":"Howard Lee","note":"","pinned":true,"req":[true,false,false,false,false,false,true],"role":null,"run":["","","","","","",""],"seat":["","DZ","DZ","DZ","DZ","DZ",""],"shift":"AM","short":[],"start":6,"unit":"804","unit2":"","work":[false,true,true,true,true,true,false],"workFor":"PRO","workFor2":""},
-"d15":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"","grp":["KF","PRO","PRO","PRO","","","KF"],"home":"175","kind":"driver","moved":[],"name":"Huuf Abdi","note":"","pinned":true,"req":[false,false,false,false,true,true,false],"role":null,"run":["","","","","","",""],"seat":["AZ","AZ","AZ","AZ","","","AZ"],"shift":"AM","short":[],"start":7,"unit":"175","unit2":"","work":[true,true,true,true,false,false,true],"workFor":"","workFor2":""},
-"d16":{"alt":null,"az":false,"cls":"AZ","days":4,"dcls":"","depot":"","grp":["ZNA","ZNA","","","","ZNA",""],"home":"203","kind":"driver","moved":[],"name":"Ibrahim Hared","note":"","pinned":false,"req":[false,false,false,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["AZ","AZ","","","","AZ",""],"shift":"NT","short":[6],"start":17,"unit":"","unit2":"","work":[true,true,false,false,false,true,false],"workFor":"","workFor2":""},
-"d17":{"alt":null,"az":false,"cls":"DZ","days":5,"dcls":"","depot":"ZEN","grp":["PRO","PRO","","PRO","PRO","PRO",""],"home":"809","kind":"driver","moved":[],"name":"Jagdeep Singh","note":"","pinned":true,"req":[false,false,true,false,false,false,true],"role":null,"run":["","","","","","",""],"seat":["DZ","DZ","","DZ","DZ","DZ",""],"shift":"AM","short":[],"start":6,"unit":"809","unit2":"","work":[true,true,false,true,true,true,false],"workFor":"PRO","workFor2":"KD"},
-"d18":{"alt":null,"az":false,"cls":"DZ","days":4,"dcls":"","depot":"KEL","grp":["","","KD","","KD","KD","KD"],"home":"811","kind":"driver","moved":[],"name":"Jashanpreet Walia","note":"","pinned":true,"req":[true,false,false,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["","","DZ","","DZ","DZ","DZ"],"shift":"AM","short":[],"start":9,"unit":"811","unit2":"","work":[false,false,true,false,true,true,true],"workFor":"KD","workFor2":""},
-"d19":{"alt":null,"az":false,"cls":"DZ","days":5,"dcls":"","depot":"","grp":["KD","KD","KD","","","KD","KD"],"home":"193","kind":"driver","moved":[],"name":"Jaswinder Dhaliwal","note":"","pinned":true,"req":[false,false,false,true,true,false,false],"role":null,"run":["","","","","","",""],"seat":["DZ","DZ","DZ","","","DZ","DZ"],"shift":"AM","short":[],"start":6,"unit":"193","unit2":"","work":[true,true,true,false,false,true,true],"workFor":"KD","workFor2":"PRO"},
-"d20":{"alt":null,"az":false,"cls":"DZ","days":5,"dcls":"","depot":"ZEN","grp":["","","ZMD","ZMD","ZMD","ZMD",""],"home":"OWN","kind":"driver","moved":[],"name":"Kenneth Ramcharran","note":"","pinned":true,"req":[true,true,false,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["","","DZ","DZ","DZ","DZ",""],"shift":"AM","short":[6],"start":8,"unit":"OWN","unit2":"","work":[false,false,true,true,true,true,false],"workFor":"ZMD","workFor2":""},
-"d21":{"alt":null,"az":false,"cls":"DZ","days":5,"dcls":"","depot":"","grp":["KD","KD","KD","KD","","","KD"],"home":"196","kind":"driver","moved":[],"name":"Mahad Shire","note":"","pinned":true,"req":[false,false,false,false,true,true,false],"role":null,"run":["","","","","","",""],"seat":["DZ","DZ","DZ","DZ","","","DZ"],"shift":"AM","short":[],"start":6,"unit":"196","unit2":"","work":[true,true,true,true,false,false,true],"workFor":"KD","workFor2":"PRO"},
-"d22":{"alt":null,"az":false,"cls":"DZ","days":4,"dcls":"","depot":"KEL","grp":["","KD","KD","","KD","KD",""],"home":"800","kind":"driver","moved":[],"name":"Mark Persaud","note":"","pinned":true,"req":[false,false,false,true,false,false,true],"role":null,"run":["","","","","","",""],"seat":["","DZ","DZ","","DZ","DZ",""],"shift":"AM","short":[],"start":8,"unit":"800","unit2":"","work":[false,true,true,false,true,true,false],"workFor":"KD","workFor2":""},
-"d23":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"","grp":["KF","KF","KF","","KF","KF",""],"home":"173","kind":"driver","moved":[],"name":"Mital Patel","note":"","pinned":true,"req":[false,false,false,true,false,false,true],"role":null,"run":["","","","","","",""],"seat":["AZ","AZ","AZ","","AZ","AZ",""],"shift":"AM","short":[],"start":10,"unit":"173","unit2":"","work":[true,true,true,false,true,true,false],"workFor":"KF","workFor2":""},
-"d24":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"KEL","grp":["","KF","KF","KF","KF","KF",""],"home":"205","kind":"driver","moved":[],"name":"Mohammad Shahbazi","note":"","pinned":true,"req":[true,false,false,false,false,false,true],"role":null,"run":["","","","","","",""],"seat":["","AZ","AZ","AZ","AZ","AZ",""],"shift":"AM","short":[],"start":8,"unit":"205","unit2":"","work":[false,true,true,true,true,true,false],"workFor":"KF","workFor2":""},
-"d25":{"alt":null,"az":false,"cls":"BOTH","days":5,"dcls":"","depot":"","grp":["KF","KF","KF","KF","","","KF"],"home":"","kind":"driver","moved":[],"name":"Moulid Borw","note":"","pinned":false,"req":[false,false,false,false,true,true,false],"role":null,"run":["","","","","","",""],"seat":["AZ","AZ","AZ","AZ","","","AZ"],"shift":"AM","short":[],"start":9,"unit":"","unit2":"","work":[true,true,true,true,false,false,true],"workFor":"","workFor2":""},
-"d26":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"","grp":["KF","","","KF","KF","KF","KF"],"home":"176","kind":"driver","moved":[],"name":"Noor Abdinasir","note":"","pinned":true,"req":[false,true,true,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["AZ","","","AZ","AZ","AZ","AZ"],"shift":"PM","short":[],"start":13,"unit":"176","unit2":"","work":[true,false,false,true,true,true,true],"workFor":"KF","workFor2":""},
-"d27":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"KEL","grp":["ZMA","ZMA","ZMA","ZMA","ZMA","",""],"home":"179","kind":"driver","moved":[],"name":"Omar Abdishakur","note":"","pinned":true,"req":[false,false,false,false,false,true,true],"role":null,"run":["","","","","","",""],"seat":["AZ","AZ","AZ","AZ","AZ","",""],"shift":"AM","short":[],"start":6,"unit":"179","unit2":"179","work":[true,true,true,true,true,false,false],"workFor":"ZEN","workFor2":""},
-"d28":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"","grp":["KF","KF","KF","","KF","KF",""],"home":"","kind":"driver","moved":[],"name":"Pulkit Pulkit","note":"","pinned":false,"req":[false,false,false,true,false,false,true],"role":null,"run":["","","","","","",""],"seat":["AZ","AZ","AZ","","AZ","AZ",""],"shift":"PM","short":[],"start":14,"unit":"","unit2":"","work":[true,true,true,false,true,true,false],"workFor":"","workFor2":""},
-"d29":{"alt":[5,4],"az":false,"cls":"DZ","days":5,"dcls":"","depot":"","grp":["KD","","","KD","KD","KD","KD"],"home":"191","kind":"driver","moved":[],"name":"Qadar Aden","note":"","pinned":true,"req":[false,false,false,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["DZ","","","DZ","DZ","DZ","DZ"],"shift":"AM","short":[],"start":7,"unit":"191","unit2":"","work":[true,false,false,true,true,true,true],"workFor":"KD","workFor2":""},
-"d30":{"alt":null,"az":false,"cls":"BOTH","days":5,"dcls":"","depot":"","grp":["","KF","KF","ZMA","ZMA","KF",""],"home":"","kind":"driver","moved":[],"name":"Rahul Kumar","note":"","pinned":false,"req":[true,false,false,false,false,false,true],"role":null,"run":["","","","sobeys","sobeys","",""],"seat":["","AZ","AZ","AZ","AZ","AZ",""],"shift":"AM","short":[],"start":10,"unit":"","unit2":"","work":[false,true,true,true,true,true,false],"workFor":"","workFor2":""},
-"d31":{"alt":null,"az":false,"cls":"DZ","days":5,"dcls":"","depot":"","grp":["","KD","KD","KD","KD","KD",""],"home":"195","kind":"driver","moved":[],"name":"Ricardo Garcia","note":"","pinned":true,"req":[true,false,false,false,false,false,true],"role":null,"run":["","","","","","",""],"seat":["","DZ","DZ","DZ","DZ","DZ",""],"shift":"AM","short":[],"start":6,"unit":"195","unit2":"","work":[false,true,true,true,true,true,false],"workFor":"KD","workFor2":""},
-"d32":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"","grp":["","ZMA","ZMA","ZMA","ZMA","ZMA",""],"home":"201","kind":"driver","moved":[],"name":"Robert Pucl","note":"","pinned":true,"req":[true,false,false,false,false,false,true],"role":null,"run":["","","","","","",""],"seat":["","AZ","AZ","AZ","AZ","AZ",""],"shift":"AM","short":[],"start":6,"unit":"201","unit2":"","work":[false,true,true,true,true,true,false],"workFor":"ZMA","workFor2":""},
-"d33":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"KEL","grp":["","ZMD","ZMD","","ZMD","ZMD",""],"home":"","kind":"driver","moved":[],"name":"Saeid Hosseini","note":"","pinned":false,"req":[false,false,false,true,false,false,true],"role":null,"run":["","","","","","",""],"seat":["","AZ","AZ","","AZ","AZ",""],"shift":"PM","short":[0],"start":12,"unit":"","unit2":"","work":[false,true,true,false,true,true,false],"workFor":"ZEN","workFor2":""},
-"d34":{"alt":[3,4],"az":false,"cls":"DZ","days":3,"dcls":"","depot":"","grp":["KD","KD","","","","KD",""],"home":"802","kind":"driver","moved":[],"name":"Shabaan Hasan","note":"","pinned":true,"req":[false,false,false,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["DZ","DZ","","","","DZ",""],"shift":"AM","short":[],"start":8,"unit":"802","unit2":"","work":[true,true,false,false,false,true,false],"workFor":"","workFor2":""},
-"d35":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"KEL","grp":["ZMD","","","ZMA","ZMD","ZMD","ZMD"],"home":"177","kind":"driver","moved":[],"name":"Shah Nawaz","note":"","pinned":true,"req":[false,true,true,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["AZ","","","AZ","AZ","AZ","AZ"],"shift":"AM","short":[],"start":6,"unit":"177","unit2":"","work":[true,false,false,true,true,true,true],"workFor":"ZEN","workFor2":""},
-"d36":{"alt":null,"az":false,"cls":"BOTH","days":5,"dcls":"","depot":"","grp":["KF","KF","KF","KF","KF","",""],"home":"172","kind":"driver","moved":[],"name":"Shejad Hanslod","note":"","pinned":true,"req":[false,false,false,false,false,true,true],"role":null,"run":["","","","","","",""],"seat":["AZ","AZ","AZ","AZ","AZ","",""],"shift":"AM","short":[],"start":8,"unit":"172","unit2":"","work":[true,true,true,true,true,false,false],"workFor":"KEL","workFor2":""},
-"d37":{"alt":null,"az":false,"cls":"BOTH","days":5,"dcls":"","depot":"","grp":["KD","","","ZMD","KF","ZMA","ZMA"],"home":"","kind":"driver","moved":[],"name":"Sourabh Malik","note":"","pinned":false,"req":[false,true,true,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["DZ","","","AZ","AZ","AZ","AZ"],"shift":"AM","short":[],"start":6,"unit":"","unit2":"","work":[true,false,false,true,true,true,true],"workFor":"ZEN","workFor2":"KEL"},
-"d38":{"alt":null,"az":false,"cls":"DZ","days":5,"dcls":"","depot":"","grp":["KD","","","KD","KD","KD","KD"],"home":"192","kind":"driver","moved":[],"name":"Syed Ali","note":"","pinned":true,"req":[false,true,true,false,false,false,false],"role":null,"run":["","","","","","",""],"seat":["DZ","","","DZ","DZ","DZ","DZ"],"shift":"AM","short":[],"start":7,"unit":"192","unit2":"","work":[true,false,false,true,true,true,true],"workFor":"KD","workFor2":"PRO"},
-"d39":{"alt":null,"az":false,"cls":"DZ","days":5,"dcls":"","depot":"","grp":["KD","KD","KD","KD","KD","",""],"home":"807","kind":"driver","moved":[],"name":"Umer Hafeji","note":"","pinned":true,"req":[false,false,false,false,false,true,true],"role":null,"run":["","","","","","",""],"seat":["DZ","DZ","DZ","DZ","DZ","",""],"shift":"AM","short":[],"start":7,"unit":"807","unit2":"","work":[true,true,true,true,true,false,false],"workFor":"KD","workFor2":""},
-"d40":{"alt":null,"az":false,"cls":"AZ","days":3,"dcls":"","depot":"","grp":["ZNA","ZNA","","","","","ZNA"],"home":"174","kind":"driver","moved":[],"name":"Vishal Bansal","note":"","pinned":false,"req":[false,false,true,true,false,false,false],"role":null,"run":["","","","","","",""],"seat":["AZ","AZ","","","","","AZ"],"shift":"NT","short":[],"start":19,"unit":"","unit2":"","work":[true,true,false,false,false,false,true],"workFor":"","workFor2":""},
-"d41":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"","grp":["ZMA","ZMA","ZMA","","","ZMA","ZMA"],"home":"202","kind":"driver","moved":[],"name":"Yahya Ali","note":"","pinned":true,"req":[false,false,false,true,true,false,false],"role":null,"run":["","","","","","",""],"seat":["AZ","AZ","AZ","","","AZ","AZ"],"shift":"AM","short":[],"start":6,"unit":"202","unit2":"","work":[true,true,true,false,false,true,true],"workFor":"ZEN","workFor2":""},
-"d42":{"alt":null,"az":false,"cls":"AZ","days":5,"dcls":"","depot":"KEL","grp":["ZMD","ZMD","ZMD","ZMD","","","ZMD"],"home":"181","kind":"driver","moved":[],"name":"Yusuf Abdirahman","note":"","pinned":true,"req":[false,false,false,false,true,true,false],"role":null,"run":["","","","","","",""],"seat":["AZ","AZ","AZ","AZ","","","AZ"],"shift":"AM","short":[],"start":8,"unit":"181","unit2":"","work":[true,true,true,true,false,false,true],"workFor":"ZEN","workFor2":"KEL"},
-"x01":{"alt":null,"az":false,"cls":"","days":5,"dcls":"","depot":"ZEN","grp":["","","","","","",""],"home":"","kind":"dispatcher","moved":[],"name":"Abdirisaq Mo","note":"","pinned":false,"req":[true,true,false,false,false,false,false],"role":["","","dispatch","dispatch","dispatch","dispatch","dispatch"],"run":["","","","","","",""],"seat":["","","","","","",""],"shift":"NT","short":[],"start":17,"unit":"","unit2":"","work":[false,false,true,true,true,true,true],"workFor":"","workFor2":""},
-"x02":{"alt":null,"az":true,"cls":"","days":5,"dcls":"","depot":"KEL","grp":["","","","KF","KF","KF",""],"home":"204","kind":"dispatcher","moved":[],"name":"Vijay Vijay","note":"","pinned":false,"req":[false,true,true,false,false,false,false],"role":["dispatch","","","drive","drive","drive","dispatch"],"run":["","","","","","",""],"seat":["","","","AZ","AZ","AZ",""],"shift":"AM","short":[],"start":6,"unit":"","unit2":"","work":[true,false,false,true,true,true,true],"workFor":"","workFor2":""},
-"x03":{"alt":null,"az":true,"cls":"","days":5,"dcls":"","depot":"ZEN","grp":["","","ZNA","ZNA","","","ZNA"],"home":"203","kind":"dispatcher","moved":[],"name":"Cabdirashid Buule","note":"","pinned":false,"req":[false,false,false,false,true,true,false],"role":["dispatch","dispatch","drive","drive","","","drive"],"run":["","","","","","",""],"seat":["","","AZ","AZ","","","AZ"],"shift":"NT","short":[],"start":17,"unit":"","unit2":"","work":[true,true,true,true,false,false,true],"workFor":"","workFor2":""},
-"x04":{"alt":[4,3],"az":false,"cls":"","days":4,"dcls":"","depot":"ZEN","grp":["","","","","","",""],"home":"","kind":"dispatcher","moved":[],"name":"Sujeev Kula","note":"Alternates 4 and 3 days with Shahzab Ali","pinned":false,"req":[false,false,false,false,false,true,true],"role":["dispatch","dispatch","dispatch","dispatch","","",""],"run":["","","","","","",""],"seat":["","","","","","",""],"shift":"AM","short":[],"start":5,"unit":"","unit2":"","work":[true,true,true,true,false,false,false],"workFor":"","workFor2":""},
-"x05":{"alt":[3,4],"az":false,"cls":"","days":3,"dcls":"","depot":"ZEN","grp":["","","","","","",""],"home":"","kind":"dispatcher","moved":[],"name":"Shahzab Ali","note":"Alternates 3 and 4 days with Sujeev Kula","pinned":false,"req":[true,true,true,false,false,false,false],"role":["","","","","dispatch","dispatch","dispatch"],"run":["","","","","","",""],"seat":["","","","","","",""],"shift":"AM","short":[],"start":5,"unit":"","unit2":"","work":[false,false,false,false,true,true,true],"workFor":"","workFor2":""},
-"x06":{"alt":null,"az":true,"cls":"","days":5,"dcls":"","depot":"ZEN","grp":["","ZNA","ZNA","ZNA","ZNA","ZNA",""],"home":"","kind":"dispatcher","moved":[],"name":"Harmanpreet Singh","note":"","pinned":false,"req":[true,false,false,false,false,false,true],"role":["","drive","drive","drive","drive","drive",""],"run":["","","","","","",""],"seat":["","AZ","AZ","AZ","AZ","AZ",""],"shift":"NT","short":[],"start":17,"unit":"","unit2":"","work":[false,true,true,true,true,true,false],"workFor":"","workFor2":""},
-"x07":{"alt":null,"az":true,"cls":"","days":5,"dcls":"","depot":"KEL","grp":["","","","","","",""],"home":"","kind":"dispatcher","moved":[],"name":"Harmandeep Singh","note":"","pinned":false,"req":[true,false,false,false,false,false,true],"role":["","dispatch","dispatch","dispatch","dispatch","dispatch",""],"run":["","","","","","",""],"seat":["","","","","","",""],"shift":"AM","short":[],"start":6,"unit":"","unit2":"","work":[false,true,true,true,true,true,false],"workFor":"","workFor2":""}
-},"runs":[{"c":"AZ","days":[true,true,true,true,true,true,true],"g":"ZMA","id":"sobeys","note":"Sobeys","t":12},{"c":"AZ","days":[false,false,false,true,false,false,false],"g":"KF","id":"guelph","note":"Guelph","t":5}],"seats":{"KD":{"AZ":[0,0,0,0,0,0,0],"DZ":[8,8,8,7,8,8,8]},"KF":{"AZ":[7,7,7,8,7,7,7],"DZ":[0,0,0,0,0,0,0]},"PRO":{"AZ":[0,1,1,1,1,1,0],"DZ":[3,3,3,3,4,4,0]},"ZMA":{"AZ":[4,4,4,4,4,4,3],"DZ":[0,0,0,0,0,0,0]},"ZMD":{"AZ":[2,2,2,2,2,2,2],"DZ":[1,1,1,1,1,1,1]},"ZNA":{"AZ":[3,3,3,3,3,3,3],"DZ":[0,0,0,0,0,0,0]}},"week":"2026-12-13","win":{"KD":[6,9],"KF":[6,15],"PRO":[6,7],"ZMA":[5,6],"ZMD":[6,8],"ZNA":[17,20]}}},
-"ov":[
-{"at":"2026-12-14 19:39","cover":"","d":0,"pid":"d01","st":"O","week":"2026-12-13"},
-{"at":"2026-12-14 19:45","cover":"","d":1,"pid":"d01","st":"O","week":"2026-12-13"},
-{"at":"2026-12-14 21:06","cover":"","d":2,"dep":"","grp":"ZMA","note":"","pid":"d01","role":"drive","st":"O","t":12,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-15 12:30","cover":"","d":5,"pid":"d01","st":"O","week":"2026-12-13"},
-{"at":"2026-12-15 13:29","cover":"","d":6,"dep":"","grp":"ZMA","note":"","pid":"d01","role":"drive","st":"W","t":null,"u":"180","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 21:07","cover":"","d":2,"dep":"","grp":"ZMA","note":"","pid":"d02","role":"drive","st":"W","t":5,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-15 12:02","cover":"","d":3,"dep":"","grp":"KF","note":"","pid":"d02","role":"drive","st":"W","t":null,"u":"180","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-11 18:24","cover":"","d":0,"dep":"","grp":"ZMD","note":"","pid":"d03","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-11 19:14","cover":"","d":1,"dep":"","grp":"ZMD","note":"","pid":"d03","role":"drive","st":"W","t":null,"u":"812","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-11 19:52","cover":"","d":2,"dep":"","grp":"KD","note":"","pid":"d03","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-14 23:21","cover":"","d":4,"dep":"","grp":"KD","note":"","pid":"d03","role":"drive","st":"W","t":null,"u":"812","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-14 23:25","cover":"","d":6,"dep":"","grp":"","note":"","pid":"d03","role":"drive","st":"O","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 13:29","cover":"","d":5,"dep":"","grp":"ZNA","note":"","pid":"d04","role":"drive","st":"W","t":null,"u":"201","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 19:43","cover":"","d":0,"dep":"","grp":"ZMA","note":"","pid":"d05","role":"drive","st":"W","t":10,"u":"170","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 19:50","cover":"","d":1,"dep":"","grp":"ZMA","note":"","pid":"d05","role":"drive","st":"W","t":10,"u":"170","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 22:49","cover":"","d":2,"dep":"","grp":"ZMA","note":"","pid":"d05","role":"drive","st":"O","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 22:56","cover":"","d":3,"dep":"","grp":"ZMA","note":"","pid":"d05","role":"drive","st":"W","t":10,"u":"170","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-15 12:29","cover":"","d":4,"dep":"","grp":"KF","note":"","pid":"d05","role":"drive","st":"W","t":10,"u":"170","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 12:38","cover":"","d":6,"dep":"","grp":"","note":"","pid":"d05","role":"drive","st":"W","t":10,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 11:39","cover":"","d":4,"dep":"","grp":"","note":"","pid":"d06","role":"drive","st":"W","t":null,"u":"803","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 12:31","cover":"","d":5,"dep":"","grp":"KD","note":"","pid":"d06","role":"drive","st":"W","t":null,"u":"801","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-11 19:13","cover":"","d":0,"dep":"","grp":"","note":"","pid":"d07","role":"drive","st":"W","t":null,"u":"177","week":"2026-12-13","wf":""},
-{"at":"2026-12-11 19:08","cover":"","d":0,"dep":"","grp":"","note":"","pid":"d08","role":"drive","st":"W","t":null,"u":"808","week":"2026-12-13","wf":""},
-{"at":"2026-12-11 19:25","cover":"","d":1,"dep":"","grp":"","note":"","pid":"d08","role":"drive","st":"W","t":null,"u":"808","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 19:46","cover":"d18","d":1,"dep":"","grp":"","note":"","pid":"d09","role":"drive","st":"S","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 19:44","cover":"","d":0,"dep":"","grp":"ZMA","note":"","pid":"d10","role":"drive","st":"W","t":null,"u":"201","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-15 12:34","cover":"","d":5,"dep":"","grp":"ZMD","note":"","pid":"d10","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-15 13:31","cover":"","d":6,"dep":"","grp":"ZMA","note":"","pid":"d10","role":"drive","st":"W","t":7,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 21:07","cover":"","d":2,"dep":"","grp":"KF","note":"","pid":"d11","role":"drive","st":"W","t":null,"u":"174","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 12:02","cover":"","d":3,"dep":"","grp":"KF","note":"","pid":"d11","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 12:36","cover":"","d":4,"dep":"","grp":"KF","note":"","pid":"d11","role":"drive","st":"W","t":7,"u":"174","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 12:45","cover":"","d":6,"dep":"","grp":"KF","note":"","pid":"d11","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-14 19:39","cover":"","d":0,"dep":"","grp":"ZMA","note":"","pid":"d12","role":"drive","st":"O","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 22:49","cover":"","d":2,"dep":"","grp":"ZMA","note":"","pid":"d12","role":"drive","st":"W","t":null,"u":"203","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-11 19:08","cover":"","d":0,"dep":"","grp":"KD","note":"","pid":"d13","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-11 19:54","cover":"","d":2,"pid":"d13","st":"O","week":"2026-12-13"},
-{"at":"2026-12-14 22:53","cover":"","d":3,"dep":"","grp":"KD","note":"","pid":"d13","role":"drive","st":"W","t":null,"u":"806","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 11:28","cover":"","d":4,"dep":"","grp":"","note":"","pid":"d13","role":"drive","st":"W","t":null,"u":"196","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 12:39","cover":"","d":6,"dep":"","grp":"KD","note":"","pid":"d13","role":"drive","st":"W","t":null,"u":"806","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-14 19:40","cover":"","d":0,"dep":"","grp":"","note":"","pid":"d15","role":"drive","st":"O","t":8,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 19:45","cover":"","d":1,"dep":"","grp":"KF","note":"","pid":"d15","role":"drive","st":"O","t":8,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-14 21:06","cover":"","d":2,"dep":"","grp":"KF","note":"","pid":"d15","role":"drive","st":"O","t":8,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-14 22:48","cover":"","d":3,"pid":"d15","st":"O","week":"2026-12-13"},
-{"at":"2026-12-15 12:28","cover":"","d":6,"pid":"d15","st":"O","week":"2026-12-13"},
-{"at":"2026-12-14 21:23","cover":"","d":2,"dep":"","grp":"ZNA","note":"","pid":"d16","role":"drive","st":"W","t":18,"u":"180","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-15 11:53","cover":"","d":4,"dep":"","grp":"ZNA","note":"","pid":"d16","role":"drive","st":"W","t":18,"u":"203","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-11 19:08","cover":"","d":0,"dep":"","grp":"KD","note":"","pid":"d17","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-11 19:26","cover":"","d":1,"dep":"","grp":"KD","note":"","pid":"d17","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 11:28","cover":"","d":4,"dep":"","grp":"","note":"","pid":"d17","role":"drive","st":"W","t":null,"u":"809","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 19:46","cover":"d09","d":1,"dep":"","grp":"KD","note":"","pid":"d18","role":"drive","st":"W","t":9,"u":"811","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 11:27","cover":"","d":4,"pid":"d18","st":"O","week":"2026-12-13"},
-{"at":"2026-12-11 19:08","cover":"","d":0,"dep":"","grp":"PRO","note":"","pid":"d19","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"PRO"},
-{"at":"2026-12-11 19:45","cover":"","d":1,"dep":"","grp":"KD","note":"","pid":"d19","role":"drive","st":"W","t":7,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-11 19:08","cover":"","d":0,"dep":"","grp":"PRO","note":"","pid":"d21","role":"drive","st":"W","t":null,"u":"804","week":"2026-12-13","wf":"PRO"},
-{"at":"2026-12-11 19:45","cover":"","d":1,"dep":"","grp":"PRO","note":"","pid":"d21","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"PRO"},
-{"at":"2026-12-11 19:52","cover":"","d":2,"dep":"","grp":"PRO","note":"","pid":"d21","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"PRO"},
-{"at":"2026-12-14 19:45","cover":"","d":0,"dep":"","grp":"KD","note":"","pid":"d22","role":"drive","st":"W","t":null,"u":"800","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 12:44","cover":"","d":4,"pid":"d22","st":"O","week":"2026-12-13"},
-{"at":"2026-12-15 12:43","cover":"","d":6,"dep":"","grp":"KD","note":"","pid":"d22","role":"drive","st":"W","t":null,"u":"800","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 11:54","cover":"","d":4,"dep":"","grp":"","note":"","pid":"d23","role":"drive","st":"W","t":9,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 12:30","cover":"","d":5,"dep":"","grp":"","note":"","pid":"d23","role":"drive","st":"W","t":9,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 19:39","cover":"","d":0,"dep":"","grp":"","note":"","pid":"d25","role":"drive","st":"W","t":6,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-11 19:44","cover":"","d":1,"dep":"","grp":"","note":"","pid":"d25","role":"drive","st":"W","t":6,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 21:08","cover":"","d":2,"dep":"","grp":"KF","note":"","pid":"d25","role":"drive","st":"W","t":5,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 12:09","cover":"","d":3,"dep":"","grp":"","note":"","pid":"d25","role":"drive","st":"W","t":9,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 11:54","cover":"","d":4,"dep":"","grp":"","note":"","pid":"d26","role":"drive","st":"W","t":12,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 12:31","cover":"","d":5,"dep":"","grp":"","note":"","pid":"d26","role":"drive","st":"W","t":12,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-11 18:24","cover":"","d":0,"dep":"","grp":"ZMD","note":"","pid":"d27","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-11 19:14","cover":"","d":1,"dep":"","grp":"ZMD","note":"","pid":"d27","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 21:07","cover":"","d":2,"dep":"","grp":"ZMD","note":"","pid":"d27","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 23:06","cover":"","d":4,"dep":"","grp":"ZMD","note":"","pid":"d27","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 22:49","cover":"","d":2,"dep":"","grp":"","note":"","pid":"d28","role":"drive","st":"W","t":null,"u":"202","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 12:42","cover":"","d":4,"dep":"","grp":"","note":"","pid":"d28","role":"drive","st":"O","t":13,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 12:31","cover":"","d":5,"dep":"","grp":"","note":"","pid":"d28","role":"drive","st":"W","t":13,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 12:42","cover":"","d":6,"dep":"","grp":"KF","note":"","pid":"d28","role":"drive","st":"W","t":null,"u":"173","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-14 22:51","cover":"","d":3,"pid":"d29","st":"O","week":"2026-12-13"},
-{"at":"2026-12-15 11:29","cover":"","d":4,"dep":"","grp":"","note":"","pid":"d29","role":"drive","st":"W","t":9,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-11 19:15","cover":"","d":1,"dep":"","grp":"PRO","note":"","pid":"d30","role":"drive","st":"W","t":8,"u":"174","week":"2026-12-13","wf":"PRO"},
-{"at":"2026-12-14 21:07","cover":"","d":2,"dep":"","grp":"PRO","note":"","pid":"d30","role":"drive","st":"W","t":8,"u":"176","week":"2026-12-13","wf":"PRO"},
-{"at":"2026-12-15 13:57","cover":"","d":3,"dep":"","grp":"PRO","note":"","pid":"d30","role":"drive","st":"W","t":8,"u":"173","week":"2026-12-13","wf":"PRO"},
-{"at":"2026-12-15 14:53","cover":"","d":4,"dep":"","grp":"PRO","note":"","pid":"d30","role":"drive","st":"W","t":8,"u":"181","week":"2026-12-13","wf":"PRO"},
-{"at":"2026-12-15 12:30","cover":"","d":5,"dep":"","grp":"","note":"","pid":"d30","role":"drive","st":"W","t":9,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 19:48","cover":"","d":1,"dep":"","grp":"ZMA","note":"","pid":"d33","role":"drive","st":"W","t":null,"u":"176","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 21:06","cover":"","d":2,"dep":"","grp":"ZMA","note":"Sobeys","pid":"d33","role":"drive","st":"W","t":null,"u":"177","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 23:29","cover":"","d":4,"dep":"","grp":"ZMA","note":"","pid":"d33","role":"drive","run":"sobeys","st":"W","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-15 12:31","cover":"","d":5,"dep":"","grp":"ZMA","note":"","pid":"d33","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-15 13:31","cover":"","d":6,"dep":"","grp":"KF","note":"","pid":"d33","role":"drive","st":"W","t":null,"u":"179","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-11 19:45","cover":"","d":1,"dep":"","grp":"","note":"","pid":"d34","role":"drive","st":"W","t":9,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 21:11","cover":"","d":2,"dep":"","grp":"KD","note":"","pid":"d34","role":"drive","st":"W","t":9,"u":"802","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 11:25","cover":"","d":4,"dep":"","grp":"KD","note":"","pid":"d34","role":"drive","st":"O","t":9,"u":"802","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-11 19:04","cover":"","d":0,"dep":"","grp":"ZMA","note":"","pid":"d35","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 22:52","cover":"","d":3,"dep":"","grp":"ZMD","note":"","pid":"d35","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-11 19:09","cover":"","d":0,"dep":"","grp":"","note":"","pid":"d37","role":"drive","st":"W","t":7,"u":"811","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 19:48","cover":"","d":1,"dep":"","grp":"ZMA","note":"","pid":"d37","role":"drive","st":"W","t":null,"u":"177","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-15 12:19","cover":"","d":3,"dep":"","grp":"KF","note":"","pid":"d37","role":"drive","st":"W","t":8,"u":"175","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-14 23:06","cover":"","d":4,"pid":"d37","st":"O","week":"2026-12-13"},
-{"at":"2026-12-15 12:34","cover":"","d":5,"dep":"","grp":"KF","note":"","pid":"d37","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 12:38","cover":"","d":6,"dep":"","grp":"KF","note":"","pid":"d37","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-11 18:24","cover":"","d":0,"dep":"","grp":"KD","note":"","pid":"d38","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 14:04","cover":"","d":3,"dep":"","grp":"ZNA","note":"","pid":"d40","role":"drive","st":"W","t":null,"u":"202","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 19:39","cover":"","d":0,"dep":"","grp":"KF","note":"","pid":"d41","role":"drive","st":"O","t":null,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-14 19:45","cover":"","d":1,"dep":"","grp":"ZNA","note":"","pid":"pmxnz85xo","role":"drive","st":"W","t":null,"u":"","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-14 22:58","cover":"","d":3,"dep":"","grp":"ZNA","note":"","pid":"pmxnz85xo","role":"drive","st":"W","t":17,"u":"180","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-15 12:28","cover":"","d":6,"pid":"pmxnz85xo","st":"O","week":"2026-12-13"},
-{"at":"2026-12-15 13:51","cover":"","d":3,"pid":"pmxozzo7d","st":"O","week":"2026-12-13"},
-{"at":"2026-12-14 21:23","cover":"","d":2,"dep":"","grp":"","note":"","pid":"x01","role":"dispatch","st":"O","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 22:47","cover":"","d":3,"dep":"","grp":"","note":"","pid":"x01","role":"dispatch","st":"O","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 23:06","cover":"","d":4,"dep":"","grp":"","note":"","pid":"x01","role":"dispatch","st":"O","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 12:29","cover":"","d":5,"dep":"","grp":"","note":"","pid":"x01","role":"dispatch","st":"O","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 12:37","cover":"","d":6,"dep":"ZEN","grp":"","note":"","pid":"x01","role":"dispatch","st":"W","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 23:07","cover":"","d":4,"dep":"KEL","grp":"","note":"","pid":"x02","role":"dispatch","st":"W","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 12:30","cover":"","d":5,"dep":"","grp":"","note":"","pid":"x02","role":"dispatch","st":"W","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-11 19:12","cover":"","d":1,"dep":"","grp":"","note":"","pid":"x03","role":"dispatch","st":"O","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 21:28","cover":"","d":2,"dep":"ZEN","grp":"","note":"","pid":"x03","role":"dispatch","st":"W","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 13:50","cover":"","d":3,"dep":"ZEN","grp":"","note":"","pid":"x03","role":"dispatch","st":"O","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 23:06","cover":"","d":4,"dep":"ZEN","grp":"","note":"","pid":"x03","role":"dispatch","st":"W","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 12:30","cover":"","d":5,"dep":"ZEN","grp":"","note":"","pid":"x03","role":"dispatch","st":"W","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 11:37","cover":"","d":4,"dep":"","grp":"KD","note":"","pid":"x04","role":"drive","st":"W","t":6,"u":"193","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-11 19:12","cover":"","d":1,"dep":"ZEN","grp":"","note":"","pid":"x06","role":"dispatch","st":"W","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-14 21:29","cover":"","d":2,"dep":"","grp":"ZNA","note":"","pid":"x06","role":"drive","st":"W","t":null,"u":"175","week":"2026-12-13","wf":"ZEN"},
-{"at":"2026-12-15 13:50","cover":"","d":3,"dep":"ZEN","grp":"","note":"","pid":"x06","role":"dispatch","st":"W","t":null,"u":"","week":"2026-12-13","wf":""},
-{"at":"2026-12-15 13:28","cover":"","d":5,"pid":"x06","st":"O","week":"2026-12-13"},
-{"at":"2026-12-15 11:32","cover":"","d":4,"dep":"","grp":"KF","note":"","pid":"x07","role":"drive","st":"W","t":5,"u":"204","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 12:35","cover":"","d":5,"dep":"","grp":"KF","note":"","pid":"x07","role":"drive","st":"W","t":5,"u":"","week":"2026-12-13","wf":"KEL"},
-{"at":"2026-12-15 12:49","cover":"","d":1,"dep":"","grp":"KF","note":"","pid":"d01","role":"drive","st":"W","t":null,"u":"","week":"2026-12-20","wf":"KEL"},
-{"at":"2026-12-15 13:05","cover":"","d":2,"dep":"","grp":"ZMA","note":"","pid":"d01","role":"drive","st":"W","t":null,"u":"202","week":"2026-12-20","wf":"ZEN"},
-{"at":"2026-12-15 13:00","cover":"","d":3,"dep":"","grp":"ZMA","note":"","pid":"d01","role":"drive","st":"W","t":null,"u":"176","week":"2026-12-20","wf":"ZEN"},
-{"at":"2026-12-15 12:52","cover":"","d":1,"dep":"","grp":"","note":"","pid":"d02","role":"drive","st":"W","t":5,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 13:05","cover":"","d":2,"dep":"","grp":"","note":"","pid":"d02","role":"drive","st":"W","t":5,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 13:00","cover":"","d":3,"dep":"","grp":"","note":"","pid":"d02","role":"drive","st":"W","t":6,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 13:11","cover":"","d":1,"dep":"","grp":"ZMD","note":"","pid":"d03","role":"drive","st":"W","t":null,"u":"","week":"2026-12-20","wf":"ZEN"},
-{"at":"2026-12-15 12:59","cover":"","d":3,"dep":"","grp":"PRO","note":"","pid":"d06","role":"drive","st":"W","t":null,"u":"801","week":"2026-12-20","wf":"PRO"},
-{"at":"2026-12-15 12:47","cover":"","d":0,"dep":"","grp":"","note":"","pid":"d08","role":"drive","st":"W","t":null,"u":"808","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:49","cover":"","d":1,"dep":"","grp":"PRO","note":"","pid":"d08","role":"drive","st":"W","t":null,"u":"808","week":"2026-12-20","wf":"PRO"},
-{"at":"2026-12-15 12:48","cover":"","d":0,"dep":"","grp":"KD","note":"","pid":"d10","role":"drive","st":"W","t":null,"u":"803","week":"2026-12-20","wf":"KEL"},
-{"at":"2026-12-15 12:52","cover":"","d":1,"dep":"","grp":"ZMA","note":"","pid":"d10","role":"drive","st":"W","t":null,"u":"","week":"2026-12-20","wf":"ZEN"},
-{"at":"2026-12-15 12:53","cover":"","d":1,"dep":"","grp":"KF","note":"","pid":"d11","role":"drive","st":"W","t":5,"u":"174","week":"2026-12-20","wf":"KEL"},
-{"at":"2026-12-15 12:54","cover":"","d":2,"dep":"","grp":"KF","note":"","pid":"d11","role":"drive","st":"W","t":null,"u":"","week":"2026-12-20","wf":"KEL"},
-{"at":"2026-12-15 12:59","cover":"","d":3,"dep":"","grp":"KF","note":"","pid":"d11","role":"drive","st":"W","t":null,"u":"","week":"2026-12-20","wf":"KEL"},
-{"at":"2026-12-15 13:17","cover":"","d":5,"dep":"","grp":"","note":"","pid":"d11","role":"drive","st":"O","t":null,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:47","cover":"","d":0,"pid":"d12","st":"O","week":"2026-12-20"},
-{"at":"2026-12-15 12:47","cover":"","d":0,"pid":"d15","st":"O","week":"2026-12-20"},
-{"at":"2026-12-15 12:51","cover":"","d":1,"pid":"d15","st":"O","week":"2026-12-20"},
-{"at":"2026-12-15 13:17","cover":"","d":2,"dep":"","grp":"","note":"","pid":"d15","role":"drive","st":"O","t":null,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:58","cover":"","d":3,"pid":"d15","st":"O","week":"2026-12-20"},
-{"at":"2026-12-15 13:17","cover":"","d":6,"dep":"","grp":"","note":"","pid":"d15","role":"drive","st":"O","t":null,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:54","cover":"","d":2,"dep":"","grp":"PRO","note":"","pid":"d17","role":"drive","st":"W","t":null,"u":"809","week":"2026-12-20","wf":"PRO"},
-{"at":"2026-12-15 12:57","cover":"","d":1,"dep":"","grp":"KD","note":"","pid":"d18","role":"drive","st":"W","t":null,"u":"811","week":"2026-12-20","wf":"KEL"},
-{"at":"2026-12-15 12:56","cover":"","d":2,"dep":"","grp":"","note":"","pid":"d19","role":"drive","st":"W","t":7,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:47","cover":"","d":0,"dep":"","grp":"PRO","note":"","pid":"d21","role":"drive","st":"W","t":null,"u":"","week":"2026-12-20","wf":"PRO"},
-{"at":"2026-12-15 12:57","cover":"","d":2,"dep":"","grp":"KD","note":"","pid":"d22","role":"drive","st":"W","t":null,"u":"800","week":"2026-12-20","wf":"KEL"},
-{"at":"2026-12-15 13:14","cover":"","d":1,"dep":"","grp":"","note":"","pid":"d23","role":"drive","st":"W","t":9,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:48","cover":"","d":0,"dep":"","grp":"KF","note":"","pid":"d25","role":"drive","st":"W","t":9,"u":"202","week":"2026-12-20","wf":"KEL"},
-{"at":"2026-12-15 12:51","cover":"","d":1,"dep":"","grp":"","note":"","pid":"d25","role":"drive","st":"W","t":9,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 13:04","cover":"","d":3,"dep":"","grp":"KF","note":"","pid":"d25","role":"drive","st":"W","t":9,"u":"","week":"2026-12-20","wf":"KEL"},
-{"at":"2026-12-15 13:16","cover":"","d":1,"dep":"","grp":"","note":"","pid":"d28","role":"drive","st":"W","t":13,"u":"177","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:55","cover":"","d":2,"dep":"","grp":"","note":"","pid":"d28","role":"drive","st":"W","t":null,"u":"204","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:49","cover":"","d":0,"dep":"","grp":"","note":"","pid":"d29","role":"drive","st":"W","t":9,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:52","cover":"","d":1,"dep":"","grp":"","note":"","pid":"d29","role":"drive","st":"W","t":9,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:57","cover":"","d":2,"dep":"","grp":"KD","note":"","pid":"d29","role":"drive","st":"W","t":9,"u":"191","week":"2026-12-20","wf":"KEL"},
-{"at":"2026-12-15 13:18","cover":"","d":5,"dep":"","grp":"","note":"","pid":"d29","role":"drive","st":"O","t":null,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 13:12","cover":"","d":1,"dep":"","grp":"PRO","note":"","pid":"d30","role":"drive","st":"W","t":null,"u":"175","week":"2026-12-20","wf":"PRO"},
-{"at":"2026-12-15 12:54","cover":"","d":2,"dep":"","grp":"PRO","note":"","pid":"d30","role":"drive","st":"W","t":9,"u":"176","week":"2026-12-20","wf":"PRO"},
-{"at":"2026-12-15 12:59","cover":"","d":3,"dep":"","grp":"PRO","note":"","pid":"d30","role":"drive","st":"W","t":null,"u":"170","week":"2026-12-20","wf":"PRO"},
-{"at":"2026-12-15 12:49","cover":"","d":1,"dep":"","grp":"ZMA","note":"","pid":"d33","role":"drive","st":"W","t":null,"u":"","week":"2026-12-20","wf":"ZEN"},
-{"at":"2026-12-15 12:55","cover":"","d":2,"dep":"","grp":"","note":"","pid":"d33","role":"drive","st":"W","t":null,"u":"203","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:47","cover":"","d":0,"dep":"","grp":"PRO","note":"","pid":"d34","role":"drive","st":"W","t":7,"u":"802","week":"2026-12-20","wf":"PRO"},
-{"at":"2026-12-15 13:15","cover":"","d":1,"dep":"","grp":"KD","note":"","pid":"d36","role":"drive","st":"W","t":null,"u":"802","week":"2026-12-20","wf":"KEL"},
-{"at":"2026-12-15 13:16","cover":"","d":1,"dep":"","grp":"KF","note":"","pid":"d37","role":"drive","st":"W","t":null,"u":"204","week":"2026-12-20","wf":"KEL"},
-{"at":"2026-12-15 12:53","cover":"","d":1,"dep":"","grp":"ZNA","note":"","pid":"pmxnz85xo","role":"drive","st":"W","t":17,"u":"","week":"2026-12-20","wf":"ZEN"},
-{"at":"2026-12-15 13:05","cover":"","d":2,"dep":"","grp":"ZNA","note":"","pid":"pmxnz85xo","role":"drive","st":"W","t":null,"u":"202","week":"2026-12-20","wf":"ZEN"},
-{"at":"2026-12-15 12:56","cover":"","d":2,"dep":"","grp":"","note":"","pid":"pmxozzo7d","role":"drive","st":"W","t":null,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 13:00","cover":"","d":3,"dep":"","grp":"","note":"","pid":"x02","role":"drive","st":"W","t":null,"u":"204","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:55","cover":"","d":2,"dep":"","grp":"","note":"","pid":"x03","role":"drive","st":"W","t":18,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 13:00","cover":"","d":3,"dep":"","grp":"","note":"","pid":"x03","role":"drive","st":"W","t":18,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 12:56","cover":"","d":2,"dep":"","grp":"","note":"","pid":"x06","role":"drive","st":"W","t":18,"u":"","week":"2026-12-20","wf":""},
-{"at":"2026-12-15 13:00","cover":"","d":3,"dep":"","grp":"","note":"","pid":"x06","role":"drive","st":"W","t":18,"u":"","week":"2026-12-20","wf":""}
-]};
-
-</script>
-<script>
-// Offline copy: the schedule data above is built into this file, and this small stand-in plays the part of the
-// shared database, so the page opens straight away with no sign-in and nothing to fetch. Changes made here stay
-// in this browser on this computer only (localStorage); they do not reach the shared schedule.
+// Master Schedule on GitHub Pages: data lives in Firebase (Cloud Firestore), shared live with everyone signed in.
+// This file gives the schedule app the same small database interface it used inside Claude, plus:
+//  - sign-in with an emailed link (each person uses their own email address)
+//  - every saved record is stamped with who saved it and when (_by, _name, _at)
+//  - every change is added to the change log (collection "log"), shown in History
+//  - Access lists (admins, editors, viewers, email domains) kept in access/main, edited by admins
+// Security rules (firestore.rules) enforce all of this on Google's side, not just in this page.
 (function(){
-  var D=window.NRV_DATA,KEY='nrv-offline-'+D.taken;
-  var clone=function(x){return x==null?x:JSON.parse(JSON.stringify(x))};
-  function fresh(){
-    var st={people:{},units:{},ov:{},wk:clone(D.wk)||{},config:{main:clone(D.config)}};
-    D.people.forEach(function(p){var x=clone(p);delete x.id;st.people[p.id]=x});
-    D.units.forEach(function(u){st.units[String(u.unit)]=clone(u)});
-    D.ov.forEach(function(o){st.ov[o.week+'_'+o.pid+'_'+o.d]=clone(o)});
-    return st;
+  var CFG={apiKey:"AIzaSyA9MT0u3U6kYrqoIxABf1ZBZwfdyLvw7oY",authDomain:"master-schedule-98b9c.firebaseapp.com",projectId:"master-schedule-98b9c",storageBucket:"master-schedule-98b9c.firebasestorage.app",messagingSenderId:"64313005187",appId:"1:64313005187:web:10a1f39d77a2ed5c2677b6"};
+  var EMKEY='nrv-signin-email';
+  firebase.initializeApp(CFG);
+  var auth=firebase.auth(),fs=firebase.firestore(),FV=firebase.firestore.FieldValue;
+  fs.settings({ignoreUndefinedProperties:true,merge:true});
+
+  var me=null,myEmail='',role='',acc=null,bulk=0,resolveDb,started=false;
+  var dbReady=new Promise(function(r){resolveDb=r});
+  var cache={};
+  var clone=function(x){return x==null?null:JSON.parse(JSON.stringify(x))};
+  var strip=function(o){if(!o)return null;var x=clone(o);delete x._by;delete x._name;delete x._at;return x};
+  var fixErr=function(e){var n=new Error((e&&e.message)||String(e));n.code=String((e&&e.code)||'').replace(/-/g,'_');throw n};
+  var stampOf=function(){return {_by:myEmail,_name:(me&&me.displayName)||'',_at:FV.serverTimestamp()}};
+  var logEntry=function(col,id,op,before,after){return {at:FV.serverTimestamp(),by:myEmail,name:(me&&me.displayName)||'',col:col,id:id,op:op,before:strip(before),after:strip(after)}};
+
+  // one save = the record (stamped) + its change-log entry, written together
+  function write(col,id,op,data){
+    var ref=fs.collection(col).doc(id),key=col+'/'+id,before=cache[key]||null,after=null,b=fs.batch();
+    if(op==='set'){after=clone(data);var d=Object.assign({},data,stampOf());delete d.id;b.set(ref,d)}
+    else if(op==='update'){after=Object.assign({},clone(before)||{},clone(data));b.update(ref,Object.assign({},data,stampOf()))}
+    else b.delete(ref);
+    if(!bulk)b.set(fs.collection('log').doc(),logEntry(col,id,op==='delete'?'delete':(before?'change':'add'),before,after));
+    return b.commit().then(function(){if(op==='delete')delete cache[key];else cache[key]=after},fixErr);
   }
-  var st=null;try{st=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
-  if(!st||!st.people)st=fresh();
-  var save=function(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
-  var L=[];
-  var snap=function(col,filt){return {docs:Object.keys(st[col]||{}).filter(function(id){return !filt||st[col][id][filt[0]]===filt[1]}).map(function(id){return {id:id,data:function(){return clone(st[col][id])}}}),metadata:{fromCache:false}}};
-  var cfgSnap=function(){var m=st.config&&st.config.main;return {exists:!!m,data:function(){return clone(m||{})}}};
-  var fire=function(l){l.cb(l.col==='config'?cfgSnap():snap(l.col,l.filt))};
-  var notify=function(col){setTimeout(function(){L.filter(function(l){return l.col===col}).forEach(fire)},0)};
-  var listen=function(l){L.push(l);setTimeout(function(){if(L.indexOf(l)>=0)fire(l)},0);return function(){var i=L.indexOf(l);if(i>=0)L.splice(i,1)}};
-  var write=function(col,fn){try{fn()}catch(e){return Promise.reject(e)}save();notify(col);return Promise.resolve()};
-  var coll=function(col){return {
-    doc:function(id){return {
-      set:function(d){return write(col,function(){(st[col]=st[col]||{})[id]=clone(d)})},
-      update:function(f){return write(col,function(){if(!st[col]||!st[col][id]){var e=new Error('missing');e.code='not_found';throw e}Object.assign(st[col][id],clone(f))})},
-      delete:function(){return write(col,function(){if(st[col])delete st[col][id]})}
-    }},
-    where:function(f,op,v){return {onSnapshot:function(cb){return listen({col:col,cb:cb,filt:[f,v]})}}},
-    get:function(){return Promise.resolve(snap(col))},
-    onSnapshot:function(cb){return listen({col:col,cb:cb})}
-  }};
-  var db={collection:coll,doc:function(p){var parts=String(p).split('/'),c=coll(parts[0]).doc(parts[1]);return {
-    set:c.set,update:c.update,delete:c.delete,
-    onSnapshot:function(cb){return listen({col:'config',cb:cb})}
+  var remember=function(col,s){s.docChanges().forEach(function(c){var k=col+'/'+c.doc.id;if(c.type==='removed')delete cache[k];else cache[k]=c.doc.data()});return s};
+  function coll(col){
+    var c=fs.collection(col);
+    return {
+      doc:function(id){return {set:function(d){return write(col,id,'set',d)},update:function(f){return write(col,id,'update',f)},delete:function(){return write(col,id,'delete')}}},
+      where:function(f,op,v){return {onSnapshot:function(cb,err){return c.where(f,op,v).onSnapshot(function(s){cb(remember(col,s))},err)}}},
+      get:function(){return c.get().then(function(s){s.docs.forEach(function(d){cache[col+'/'+d.id]=d.data()});return s},fixErr)},
+      onSnapshot:function(cb,err){return c.onSnapshot(function(s){cb(remember(col,s))},err)}
+    };
+  }
+  var db={collection:coll,doc:function(p){var a=p.split('/'),col=a[0],id=a[1],r=fs.doc(p);return {
+    set:function(d){return write(col,id,'set',d)},update:function(f){return write(col,id,'update',f)},delete:function(){return write(col,id,'delete')},
+    onSnapshot:function(cb,err){return r.onSnapshot(function(s){if(s.exists)cache[p]=s.data();else delete cache[p];cb(s)},err)}
   }}};
-  // Print day: the PDF downloads straight to the Downloads folder
-  var downloads={save:function(x){try{var a=document.createElement('a'),u=URL.createObjectURL(x.data);a.href=u;a.download=x.filename||'download';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000);return Promise.resolve({status:'saved'})}catch(e){return Promise.reject(e)}}};
-  var api={db:db,downloads:downloads};
-  window.claude={use:function(n){return Promise.resolve(api[n]||null)}};
-  window.nrvOfflineReset=function(){try{localStorage.removeItem(KEY)}catch(e){}location.reload()};
-  document.addEventListener('DOMContentLoaded',function(){
-    var b=document.createElement('button');b.type='button';b.id='offline-badge';
-    var d=new Date(D.taken+'T12:00:00');
-    b.textContent='Offline copy · data from '+d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
-    b.title='This file has the schedule built in. Changes you make stay in this browser only and do not reach the shared schedule. Click to throw away your changes and go back to the data in the file.';
-    b.style.cssText='position:fixed;left:10px;bottom:10px;z-index:9999;font:600 12px/1.2 system-ui,sans-serif;padding:6px 10px;border-radius:999px;border:1px solid #c9a227;background:#fff7d6;color:#5a4500;cursor:pointer;opacity:.92';
-    b.addEventListener('click',function(){if(confirm('Throw away the changes made in this browser and go back to the data built into this file?'))window.nrvOfflineReset()});
-    document.body.appendChild(b);
-  });
+  // Print PDF and Export Backup: files go straight to the Downloads folder
+  var downloads={save:function(x){var a=document.createElement('a'),u=URL.createObjectURL(x.data);a.href=u;a.download=x.filename||'download';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000);return Promise.resolve({status:'saved'})}};
+  window.claude={use:function(n){return n==='db'?dbReady:n==='downloads'?Promise.resolve(downloads):Promise.resolve(null)}};
+
+  /* ---------- small UI helpers ---------- */
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+  var css=document.createElement('style');
+  css.textContent=
+   '#fbgate{position:fixed;inset:0;z-index:10000;background:var(--bg,#f4f5f7);color:var(--ink,#1e2731);display:flex;align-items:center;justify-content:center;padding:20px;font-family:inherit}'+
+   '#fbgate .box{width:min(440px,100%);background:var(--card,#fff);border:1px solid var(--line,#dbe0e6);border-radius:14px;padding:26px 26px 22px;box-shadow:0 10px 30px rgba(0,0,0,.12)}'+
+   '#fbgate h1{margin:0 0 4px;font-size:24px}#fbgate p{margin:10px 0;line-height:1.45;color:var(--mut,#5d6873)}#fbgate p.ok{color:#1f7a3a}#fbgate p.bad{color:#c0392b}'+
+   '#fbgate input{width:100%;box-sizing:border-box;min-height:44px;font:inherit;padding:0 12px;border:1.5px solid var(--line,#ccc);border-radius:9px;background:transparent;color:inherit;margin:6px 0 12px}'+
+   '#fbgate .row{display:flex;gap:8px;flex-wrap:wrap}#fbgate button{min-height:44px;padding:0 16px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer;border:1.5px solid var(--ink,#1e2731);background:transparent;color:inherit}'+
+   '#fbgate button.p{background:var(--ink,#1e2731);color:var(--card,#fff)}'+
+   '#fbbar{position:fixed;left:10px;bottom:10px;z-index:9000;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font:600 12.5px/1.2 system-ui,sans-serif;background:var(--card,#fff);color:var(--ink,#1e2731);border:1px solid var(--line,#dbe0e6);border-radius:999px;padding:4px 6px 4px 12px;box-shadow:0 2px 10px rgba(0,0,0,.12)}'+
+   '#fbbar button{font:inherit;border:1px solid var(--line,#ccc);background:transparent;color:inherit;border-radius:999px;padding:5px 10px;cursor:pointer}#fbbar .who{color:var(--mut,#5d6873);font-weight:600}'+
+   '#fbpanel{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:16px}'+
+   '#fbpanel .box{width:min(900px,100%);max-height:90vh;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#1e2731);border-radius:14px;border:1px solid var(--line,#dbe0e6);overflow:hidden}'+
+   '#fbpanel .hd{display:flex;gap:10px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line,#dbe0e6);flex-wrap:wrap}#fbpanel .hd h2{margin:0;font-size:20px;flex:1}'+
+   '#fbpanel .bd{overflow:auto;padding:12px 18px 18px}#fbpanel select,#fbpanel input,#fbpanel textarea{font:inherit;color:inherit;background:transparent;border:1.5px solid var(--line,#ccc);border-radius:8px;padding:6px 8px}'+
+   '#fbpanel button{font:inherit;font-weight:600;border:1.5px solid var(--ink,#1e2731);background:transparent;color:inherit;border-radius:9px;padding:7px 14px;cursor:pointer}#fbpanel button.p{background:var(--ink,#1e2731);color:var(--card,#fff)}'+
+   '#fbpanel table{border-collapse:collapse;width:100%;font-size:14px}#fbpanel td,#fbpanel th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line,#dbe0e6);vertical-align:top}#fbpanel th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut,#5d6873)}'+
+   '#fbpanel td.t{white-space:nowrap;color:var(--mut,#5d6873)}#fbpanel td.w{white-space:nowrap;font-weight:600}#fbpanel .hint{color:var(--mut,#5d6873);font-size:13px;margin:6px 0 12px}'+
+   '#fbpanel .acc{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}#fbpanel .acc label{display:flex;flex-direction:column;gap:4px;font-weight:600}#fbpanel textarea{min-height:150px;resize:vertical;font-size:13.5px}';
+  document.head.appendChild(css);
+
+  var gate=null;
+  function show(state,info){
+    if(!document.body){document.addEventListener('DOMContentLoaded',function(){show(state,info)});return}
+    if(!gate){gate=document.createElement('div');gate.id='fbgate';document.body.appendChild(gate)}
+    gate.hidden=false;info=info||{};
+    var h='<div class="box"><h1>Master Schedule</h1>';
+    if(state==='loading')h+='<p>Checking your sign-in…</p>';
+    else if(state==='email')h+='<p>Sign in with your work email. We email you a link: open it on this computer to sign in. No password needed.</p>'+
+      '<form id="fbf"><input id="fbe" type="email" required autocomplete="email" placeholder="you@company.com" value="'+esc(localStorage.getItem(EMKEY)||'')+'"><div class="row"><button class="p" type="submit">Email me a sign-in link</button></div></form>'+(info.msg?'<p class="bad">'+esc(info.msg)+'</p>':'');
+    else if(state==='sent')h+='<p class="ok">Sign-in link sent to <b>'+esc(info.email)+'</b>.</p><p>Open that email on this computer and click the link. It may take a minute to arrive; check Junk if you do not see it. You can close this tab.</p><div class="row"><button type="button" data-a="again">Use a different email</button></div>';
+    else if(state==='confirm')h+='<p>To finish signing in, type the email address the link was sent to.</p><form id="fbc"><input id="fbe" type="email" required autocomplete="email" placeholder="you@company.com"><div class="row"><button class="p" type="submit">Sign in</button></div></form>'+(info.msg?'<p class="bad">'+esc(info.msg)+'</p>':'');
+    else if(state==='noaccess')h+='<p>You are signed in as <b>'+esc(info.email)+'</b>, but this email has not been given access to the schedule yet.</p><p>Ask the schedule admin to add your email under <b>Access</b>, then reload this page.</p><div class="row"><button type="button" data-a="reload">Reload</button><button type="button" data-a="out">Sign out</button></div>';
+    else h+='<p class="bad">'+esc(info.msg||'Something went wrong.')+'</p><div class="row"><button type="button" data-a="reload">Try again</button><button type="button" data-a="out">Sign out</button></div>';
+    gate.innerHTML=h+'</div>';
+    var f=gate.querySelector('#fbf');
+    if(f)f.addEventListener('submit',function(e){e.preventDefault();var em=gate.querySelector('#fbe').value.trim().toLowerCase();if(!em)return;
+      var btn=f.querySelector('button');btn.disabled=true;btn.textContent='Sending…';
+      auth.sendSignInLinkToEmail(em,{url:location.origin+location.pathname,handleCodeInApp:true}).then(function(){localStorage.setItem(EMKEY,em);show('sent',{email:em})},
+        function(err){show('email',{msg:'Could not send the link ('+((err&&err.code)||'error')+'). Check the address and try again.'})})});
+    var c=gate.querySelector('#fbc');
+    if(c)c.addEventListener('submit',function(e){e.preventDefault();finishLink(gate.querySelector('#fbe').value.trim().toLowerCase())});
+    gate.querySelectorAll('[data-a]').forEach(function(b){b.addEventListener('click',function(){var a=b.dataset.a;
+      if(a==='again')show('email');else if(a==='reload')location.reload();else if(a==='out')auth.signOut().then(function(){location.reload()})})});
+    var inp=gate.querySelector('#fbe');if(inp)setTimeout(function(){inp.focus()},50);
+  }
+  function finishLink(em){
+    show('loading');
+    return auth.signInWithEmailLink(em,location.href).then(function(){
+      localStorage.setItem(EMKEY,em);
+      history.replaceState(null,'',location.pathname+location.hash);
+      listen();
+    },function(err){
+      var c=(err&&err.code)||'';
+      if(c==='auth/invalid-email')show('confirm',{msg:'That is not the email the link was sent to.'});
+      else if(c==='auth/invalid-action-code'||c==='auth/expired-action-code'){history.replaceState(null,'',location.pathname+location.hash);show('email',{msg:'That sign-in link has expired or was already used. Send a new one.'})}
+      else show('error',{msg:'Could not sign in ('+c+').'});
+    });
+  }
+  function listen(){if(started)return;started=true;auth.onAuthStateChanged(onUser)}
+
+  function onUser(u){
+    if(!u){me=null;show('email');return}
+    me=u;myEmail=(u.email||'').toLowerCase();
+    fs.doc('access/main').get().then(function(d){
+      acc=d.exists?d.data():null;
+      if(acc)cache['access/main']=acc;
+      // first sign-in of a project owner (named in firestore.rules): start the access lists with them as admin
+      if(!acc){var first={admins:[myEmail],editors:[],viewers:[],domains:[]};return write('access','main','set',first).then(function(){acc=first},function(){})}
+    }).then(function(){
+      if(!acc){show('noaccess',{email:myEmail});return}
+      var L=function(k){return (acc[k]||[]).map(function(x){return String(x).toLowerCase()})};
+      role=L('admins').indexOf(myEmail)>=0?'admin':L('editors').indexOf(myEmail)>=0?'editor':'viewer';
+      if(gate)gate.hidden=true;
+      try{if(role==='viewer'&&typeof S!=='undefined')S.canWrite=false}catch(e){}
+      wrapRestore();
+      bar();
+      resolveDb(db);
+    }).catch(function(err){
+      var c=(err&&err.code)||'';
+      if(c==='permission-denied'||c==='permission_denied')show('noaccess',{email:myEmail});
+      else show('error',{msg:'Could not reach the schedule database ('+(c||err)+'). Check your connection and try again.'});
+    });
+  }
+
+  // a whole backup restore is one History entry, not hundreds
+  function wrapRestore(){
+    try{
+      if(typeof restoreBackup!=='function'||restoreBackup.__fb)return;
+      var orig=restoreBackup;
+      var w=function(b){bulk++;var n={people:Object.keys(b.people||{}).length,units:Object.keys(b.units||{}).length,weeks:Object.keys(b.weeks||{}).length,changes:Object.keys(b.changes||{}).length,from:b.exported||''};
+        return Promise.resolve(orig(b)).then(function(r){bulk--;return fs.collection('log').add(logEntry('backup','restore','restore',null,n)).then(function(){return r},function(){return r})},function(e){bulk--;throw e})};
+      w.__fb=1;restoreBackup=w;
+    }catch(e){}
+  }
+
+  function bar(){
+    var b=document.getElementById('fbbar');if(!b){b=document.createElement('div');b.id='fbbar';document.body.appendChild(b)}
+    b.innerHTML='<span class="who" title="Signed in as '+esc(myEmail)+'">'+esc(myEmail)+' · '+(role==='admin'?'Admin':role==='editor'?'Editor':'View only')+'</span>'+
+      '<button type="button" data-b="hist" title="Who changed what, and when">History</button>'+
+      (role==='admin'?'<button type="button" data-b="acc" title="Choose who can view and who can edit the schedule">Access</button>':'')+
+      '<button type="button" data-b="out" title="Sign out of the Master Schedule on this computer">Sign out</button>';
+    b.querySelectorAll('[data-b]').forEach(function(x){x.addEventListener('click',function(){var a=x.dataset.b;
+      if(a==='hist')history_();else if(a==='acc')access();else if(a==='out')auth.signOut().then(function(){location.reload()})})});
+  }
+
+  function panel(title,head,body){
+    closePanel();var p=document.createElement('div');p.id='fbpanel';
+    p.innerHTML='<div class="box" role="dialog" aria-label="'+esc(title)+'"><div class="hd"><h2>'+esc(title)+'</h2>'+head+'<button type="button" data-x="1">Close</button></div><div class="bd">'+body+'</div></div>';
+    p.addEventListener('click',function(e){if(e.target===p||e.target.closest('[data-x]'))closePanel()});
+    document.body.appendChild(p);return p;
+  }
+  function closePanel(){var p=document.getElementById('fbpanel');if(p)p.remove()}
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')closePanel()});
+
+  /* ---------- History ---------- */
+  var gv=function(n){try{return eval(n)}catch(e){return undefined}};
+  function personName(pid){var Sx=gv('S');var p=Sx&&Sx.people&&Sx.people.find(function(x){return x.id===pid});return p?p.name:pid}
+  function hour(t){var f=gv('fmtT');return typeof f==='function'?f(t):String(t)}
+  function grp(g){var G=gv('GM');return G&&G[g]?G[g].full:g}
+  function dayOf(w,d){var x=new Date(w+'T12:00:00');x.setDate(x.getDate()+Number(d));return x.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}
+  var LBL={name:'name',days:'days per week',alt:'days (week 1 / week 2)',start:'start time',shift:'shift',unit:'truck',unit2:'backup truck',workFor:'main depot',workFor2:'secondary depot',off:'days off',agency:'agency',cls:'licence',dcls:'licence (driving)',active:'active',note:'note',depot:'truck parks at',kind:'role',az:'can drive AZ',type:'type',pallets:'pallets',
+    runs:'special runs',seats:'drivers needed',win:'start time windows',agMail:'agency emails',disp:'dispatch desks',xrules:'added rules',crules:'planner rules',prules:'truck size rules',stdOff:'standing rules switched off',stdEdit:'standing rule wording',agencies:'agency list'};
+  var DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  function val(k,v){if(v==null||v==='')return '–';if(k==='off'&&Array.isArray(v))return v.length?v.map(function(i){return DN[i]||i}).join(', '):'none';if(k==='start'&&typeof v==='number')return hour(v);
+    if(Array.isArray(v))return v.join(' / ');if(typeof v==='boolean')return v?'yes':'no';if(typeof v==='object')return '…';return String(v)}
+  function diff(a,b,keysOnly){a=a||{};b=b||{};var ks={};Object.keys(a).concat(Object.keys(b)).forEach(function(k){if(k.charAt(0)!=='_'&&k!=='id')ks[k]=1});
+    return Object.keys(ks).filter(function(k){return JSON.stringify(a[k])!==JSON.stringify(b[k])}).map(function(k){return keysOnly?(LBL[k]||k):(LBL[k]||k)+' '+val(k,a[k])+' → '+val(k,b[k])})}
+  function cell(o){if(!o)return 'back to the plan';var s=o.st;
+    if(s==='W'){var t=o.role==='dispatch'?'dispatching'+(o.dep?' at '+o.dep:''):'working';if(o.t!=null&&o.t!=='')t+=' from '+hour(o.t);if(o.grp)t+=', '+grp(o.grp);if(o.u)t+=', truck '+o.u;if(o.run)t+=', special run';if(o.note)t+=' ('+o.note+')';return t}
+    if(s==='O')return 'off';if(s==='S')return 'sick'+(o.cover?', covered by '+personName(o.cover):'');if(s==='V')return 'on vacation';return s||'changed'}
+  function describe(e){
+    var a=e.after,b=e.before,id=e.id||'';
+    if(e.col==='ov'){var p=id.split('_');return personName(p[1])+', '+dayOf(p[0],p[2])+': '+(e.op==='delete'?'back to the plan':cell(a))}
+    if(e.col==='people'){var n=(a&&a.name)||(b&&b.name)||id;if(e.op==='delete')return 'Removed '+n+' from the roster';if(e.op==='add')return 'Added '+n+' to the roster';var d=diff(b,a);return n+': '+(d.length?d.join('; '):'saved')}
+    if(e.col==='units'){if(e.op==='delete')return 'Removed truck '+id;if(e.op==='add')return 'Added truck '+id;var d2=diff(b,a);return 'Truck '+id+': '+(d2.length?d2.join('; '):'saved')}
+    if(e.col==='wk'){var wl=new Date(id+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});return e.op==='delete'?'Removed the created week of '+wl:e.op==='add'?'Created the schedule for the week of '+wl:'Changed the created week of '+wl}
+    if(e.col==='config'){var d3=diff(b,a,true);return 'Settings: '+(d3.length?d3.join(', ')+' changed':'saved')}
+    if(e.col==='access'){var out=[];['admins','editors','viewers','domains'].forEach(function(k){var x=(b&&b[k])||[],y=(a&&a[k])||[];
+      y.filter(function(v){return x.indexOf(v)<0}).forEach(function(v){out.push('added '+v+' to '+k)});x.filter(function(v){return y.indexOf(v)<0}).forEach(function(v){out.push('removed '+v+' from '+k)})});return 'Access: '+(out.length?out.join('; '):'saved')}
+    if(e.col==='backup')return 'Restored a backup'+(a?' ('+a.people+' people, '+a.units+' trucks, '+a.weeks+' created weeks, '+a.changes+' day changes'+(a.from?', from '+a.from:'')+')':'');
+    return e.col+'/'+id+' '+e.op;
+  }
+  function history_(){
+    var p=panel('History','<select id="fbr" title="How far back to look"><option value="2">Last 2 days</option><option value="14" selected>Last 2 weeks</option><option value="62">Last 2 months</option><option value="400">Last year</option></select><input id="fbq" type="search" placeholder="Filter by name, driver, day…" title="Shows only rows containing this text">',
+      '<p class="hint" id="fbh">Loading…</p><table><thead><tr><th>When</th><th>Who</th><th>What changed</th></tr></thead><tbody id="fbt"></tbody></table>');
+    var rows=[];
+    function draw(){var q=(p.querySelector('#fbq').value||'').toLowerCase();var L=rows.filter(function(r){return !q||r.txt.toLowerCase().indexOf(q)>=0});
+      p.querySelector('#fbt').innerHTML=L.map(function(r){return '<tr><td class="t">'+esc(r.when)+'</td><td class="w" title="'+esc(r.by)+'">'+esc(r.who)+'</td><td>'+esc(r.what)+'</td></tr>'}).join('')||'<tr><td colspan="3">No changes in this period.</td></tr>';
+      p.querySelector('#fbh').textContent=L.length+' change'+(L.length===1?'':'s')+(rows.length>=500?' (newest 500 shown: pick a shorter period or filter)':'')+'. Newest first. Entries cannot be edited or deleted.'}
+    function load(){var days=Number(p.querySelector('#fbr').value),since=new Date(Date.now()-days*864e5);p.querySelector('#fbh').textContent='Loading…';
+      fs.collection('log').where('at','>=',since).orderBy('at','desc').limit(500).get().then(function(s){
+        rows=s.docs.map(function(d){var e=d.data(),t=e.at&&e.at.toDate?e.at.toDate():new Date();var what=describe(e);
+          return {when:t.toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),by:e.by||'',who:e.name||e.by||'',what:what,txt:[e.name,e.by,what].join(' ')}});draw()},
+        function(err){p.querySelector('#fbh').textContent='Could not load the history ('+((err&&err.code)||err)+').'})}
+    p.querySelector('#fbr').addEventListener('change',load);p.querySelector('#fbq').addEventListener('input',draw);load();
+  }
+
+  /* ---------- Access (admins only) ---------- */
+  function access(){
+    var a=cache['access/main']||acc||{};
+    var ta=function(k,label,hint){return '<label>'+label+'<span class="hint" style="margin:0;font-weight:400">'+hint+'</span><textarea id="fa-'+k+'" spellcheck="false">'+esc((a[k]||[]).join('\n'))+'</textarea></label>'};
+    var p=panel('Access','','<p class="hint">One email address per line. Everyone signs in with their own email. The project owners named in the security rules always have admin rights.</p>'+
+      '<div class="acc">'+ta('admins','Admins','Edit, and change these lists')+ta('editors','Editors','Can change the schedule')+ta('viewers','Viewers','Can only look')+ta('domains','Whole email domains (view only)','e.g. burnacproduce.com: anyone with that email can look')+'</div>'+
+      '<p class="hint" id="fam"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" data-x="1">Cancel</button><button type="button" class="p" id="fas">Save access</button></div>');
+    p.querySelector('#fas').addEventListener('click',function(){
+      var get=function(k,dom){return p.querySelector('#fa-'+k).value.split(/[\s,;]+/).map(function(x){x=x.trim().toLowerCase();if(dom)x=x.replace(/^@/,'');return x}).filter(function(x){return dom?/^[a-z0-9.-]+\.[a-z]{2,}$/.test(x):/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(x)}).filter(function(x,i,arr){return arr.indexOf(x)===i})};
+      var next={admins:get('admins'),editors:get('editors'),viewers:get('viewers'),domains:get('domains',true)};
+      var btn=this;btn.disabled=true;btn.textContent='Saving…';
+      write('access','main','set',next).then(function(){acc=next;closePanel();try{toast('Access saved')}catch(e){}},function(err){btn.disabled=false;btn.textContent='Save access';p.querySelector('#fam').textContent='Could not save ('+(err.code||err.message)+').'});
+    });
+  }
+
+  /* ---------- start ---------- */
+  function start(){
+    show('loading');
+    if(auth.isSignInWithEmailLink(location.href)){
+      var em=localStorage.getItem(EMKEY);
+      if(em)finishLink(em);else show('confirm');
+      return;
+    }
+    listen();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();
+
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -428,6 +289,7 @@ header.top{background:var(--sea);padding:18px max(16px,3vw) 0}
 .btn.p{background:var(--ink);color:var(--bg)}
 .btn.a{background:var(--acc);border-color:var(--acc);color:var(--bg)}
 .btn.sm{min-height:36px;padding:0 10px;font-size:14px}
+#pdfday{display:inline-flex;align-items:center;gap:6px}#pdfday .pdfi{flex:none;display:block}
 .btn.dg{border-color:var(--bad);color:var(--bad)}
 .btn:disabled{opacity:.4;cursor:default}
 /* View Schedule: Day table is the main button (solid, bold), the rest are quiet */
@@ -1126,7 +988,7 @@ function renderAgencies(d){
   // plain text, so Email copies the table first and opens a new message to paste it into.
   const sto=agMailOf(SCH),dt=dayTableHtml(d);
   // Print day sits on the SCHEDULE card (user asked, Dec 2026): it prints this card's Day table on one letter page
-  const sched=`<div class="ag agsch"><div class="agt"><b>SCHEDULE</b><small>Day table · ${esc(DAYF[d])}</small><button type="button" class="btn sm" id="pdfday" title="Saves this Day table as a PDF on one letter page, ready to print, and copies a picture of it to paste with Ctrl+V">Print day</button>${sto.length?`<a class="btn sm p" data-schmail="1" href="${esc(agOwa(sto,subj,''))}" target="_blank" rel="noopener" title="${esc('Copies the Day table and opens a new message in Outlook to '+sto.join(', ')+'. Paste the table with Ctrl+V, check it and press Send.')}">Email</a>`:`<button type="button" class="btn sm p" data-agmail="${SCH}">Email</button>`}</div>`
+  const sched=`<div class="ag agsch"><div class="agt"><b>SCHEDULE</b><small>Day table · ${esc(DAYF[d])}</small><button type="button" class="btn sm" id="pdfday" title="Saves this Day table as a PDF on one letter page, ready to print, and copies a picture of it to paste with Ctrl+V"><svg class="pdfi" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#fff" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 2v5h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><rect x="2" y="11" width="16" height="8" rx="1.5" fill="#d93025"/><text x="10" y="17.3" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="6.2" font-weight="700" fill="#fff">PDF</text></svg><span>Print PDF</span></button>${sto.length?`<a class="btn sm p" data-schmail="1" href="${esc(agOwa(sto,subj,''))}" target="_blank" rel="noopener" title="${esc('Copies the Day table and opens a new message in Outlook to '+sto.join(', ')+'. Paste the table with Ctrl+V, check it and press Send.')}">Email</a>`:`<button type="button" class="btn sm p" data-agmail="${SCH}">Email</button>`}</div>`
     +`<div class="ags"><div class="agl"><b>To</b><button type="button" class="lnk" data-agmail="${SCH}">Edit emails</button><span class="sp"></span>${sto.length?`<button type="button" class="btn sm" data-agcp="to" data-ag="${SCH}" aria-label="Copy SCHEDULE email addresses">Copy</button>`:''}</div><div class="agv">${sto.length?esc(sto.join('; ')):'<em>No emails yet</em>'}</div></div>`
     +`<div class="ags"><div class="agl"><b>Subject</b><span class="sp"></span><button type="button" class="btn sm" data-agcp="subj" data-ag="${SCH}" aria-label="Copy SCHEDULE subject">Copy</button></div><div class="agv">${esc(subj)}</div></div>`
     +`<div class="ags"><div class="agl"><b>Message</b><span class="sp"></span><button type="button" class="btn sm" data-schcopy="1" aria-label="Copy the Day table">Copy</button></div><div class="schb" id="schb">${dt.html}</div></div></div>`;
@@ -2433,7 +2295,7 @@ function copyDayPng(d){
 }
 const SAVEMSG={saved:'Saved to your Downloads folder. Open it from the browser’s downloads list (Ctrl+J), then press Ctrl+P to print.',declined:'You cancelled the save.',rate_limited:'A save prompt is already open. Answer it, then try again.',unavailable:'This view cannot save files.',host_unavailable:'This app cannot save files. Open the schedule in a browser on a computer to print.'};
 async function printPdf(days,btn,clip){
-  const old=btn?btn.textContent:'';
+  const old=btn?btn.innerHTML:'';
   let made=null;
   try{
     if(btn){btn.disabled=true;btn.textContent='Making PDF…'}
@@ -2442,10 +2304,10 @@ async function printPdf(days,btn,clip){
   }catch(e){
     console.error('PDF',e);
     toast('Could not make the PDF. Check your connection and try again.');
-    if(btn){btn.disabled=false;btn.textContent=old}
+    if(btn){btn.disabled=false;btn.innerHTML=old}
     return;
   }
-  if(btn){btn.disabled=false;btn.textContent=old}
+  if(btn){btn.disabled=false;btn.innerHTML=old}
   const pages=made.doc.getNumberOfPages();
   openDlg(`<div class="dh"><h2>Print ${pages===1?esc(DAYF[days[0]]):'the week'}</h2><p>${esc(made.name)} · ${pages} page${pages>1?'s':''}${days.length>1?': the week at a glance, then one page per day':''}.</p></div>
     <div class="dbd"><p id="pdfmsg" class="pmsg">Getting the PDF ready…</p>${clip?'<p id="pdfclip" class="pmsg">Copying the page…</p>':''}<p id="pdfapp" class="hint" hidden></p></div>
