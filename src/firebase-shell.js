@@ -129,7 +129,7 @@
       if(!acc){show('noaccess',{email:myEmail});return}
       role=L('admins').indexOf(myEmail)>=0?'admin':L('editors').indexOf(myEmail)>=0?'editor':'viewer';
       if(gate)gate.hidden=true;
-      try{if(role==='viewer'&&typeof S!=='undefined')S.canWrite=false}catch(e){}
+      try{if(role==='viewer'&&window.__nrv)window.__nrv.S.canWrite=false}catch(e){}
       wrapRestore();
       bar();
       mountAcc();
@@ -144,11 +144,11 @@
   // a whole backup restore is one History entry, not hundreds
   function wrapRestore(){
     try{
-      if(typeof restoreBackup!=='function'||restoreBackup.__fb)return;
-      var orig=restoreBackup;
+      var A=window.__nrv;if(!A)return;
+      var orig=A.getRestore();if(typeof orig!=='function'||orig.__fb)return;
       var w=function(b){bulk++;var n={people:Object.keys(b.people||{}).length,units:Object.keys(b.units||{}).length,weeks:Object.keys(b.weeks||{}).length,changes:Object.keys(b.changes||{}).length,from:b.exported||''};
         return Promise.resolve(orig(b)).then(function(r){bulk--;return fs.collection('log').add(logEntry('backup','restore','restore',null,n)).then(function(){return r},function(){return r})},function(e){bulk--;throw e})};
-      w.__fb=1;restoreBackup=w;
+      w.__fb=1;A.setRestore(w);
     }catch(e){}
   }
 
@@ -171,7 +171,8 @@
   document.addEventListener('keydown',function(e){if(e.key==='Escape')closePanel()});
 
   /* ---------- History ---------- */
-  var gv=function(n){try{return eval(n)}catch(e){return undefined}};
+  // the app's names, handed over by the build (window.__nrv); undefined until the app script has run
+  var gv=function(n){var a=window.__nrv;try{return a?a[n]:undefined}catch(e){return undefined}};
   function personName(pid){var Sx=gv('S');var p=Sx&&Sx.people&&Sx.people.find(function(x){return x.id===pid});return p?p.name:pid}
   function hour(t){var f=gv('fmtT');return typeof f==='function'?f(t):String(t)}
   function grp(g){var G=gv('GM');return G&&G[g]?G[g].full:g}

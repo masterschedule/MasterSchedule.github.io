@@ -16,6 +16,12 @@ const inject = '<head>\n' +
   `<script src="https://www.gstatic.com/firebasejs/${V}/firebase-auth-compat.js"></script>\n` +
   `<script src="https://www.gstatic.com/firebasejs/${V}/firebase-firestore-compat.js"></script>\n` +
   '<script>\n' + shell + '\n</script>';
+// The app's code sits inside a { } block, so the sign-in layer cannot see its names. Hand it the few it needs:
+// the app state (read-only mode for viewers), the formatters (names and times in History) and the restore hook
+// (one History entry per backup import).
+const BOOT = '\nboot();\n}\n</script>';
+if (html.split(BOOT).length !== 2) { console.error('Could not find the end of the app script'); process.exit(1); }
+html = html.replace(BOOT, '\nwindow.__nrv={get S(){return S},fmtT,GM,DAYF,getRestore:()=>restoreBackup,setRestore:f=>{restoreBackup=f}};' + BOOT);
 const i = html.indexOf('<head>');
 if (i < 0) { console.error('No <head> in source'); process.exit(1); }
 html = html.slice(0, i) + inject + html.slice(i + 6);
