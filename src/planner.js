@@ -25,7 +25,8 @@
      azonly     built in  Kelfield Fortinos, Zenway Morning AZ and Zenway Night AZ are AZ only
      samegroup            drivers stay in the same group day to day where they can
      shift12    built in  12 hour shifts; a truck is shared only 12 h apart; own truck, then backup, then any
-   Added rules (RULE_TYPES) come from the form in Settings, Planner, and are applied on top of the standing rules.
+   Added rules (RULE_TYPES) come from Settings, Planner: typed in words (readRule reads them) or made with the boxes.
+   They are applied on top of the standing rules.
 
    In the page:   const P = NRVPlanner.make({people, units, cfg});  P.snapOf('2026-12-20')
    On a PC:       node tools/plan.js "<backup file>.json" 2026-12-20
@@ -652,7 +653,7 @@ function make(ctx){
     let t=[sh,cl,k].filter(Boolean).join(' ');
     if(w.agency)t=(t||'everyone')+' from '+w.agency;
     if(!t)return {t:'everyone',one:true};
-    return {t:t.charAt(0).toUpperCase()+t.slice(1),one:false};
+    return {t:t.charAt(0).toUpperCase()+t.slice(1),one:/^everyone/.test(t)};
   }
   const gText=g=>GM[g]?GM[g].full:DEPN[g]||g;
   function ruleText(x){
@@ -676,12 +677,249 @@ function make(ctx){
     return null;
   }
 
-  return {cfg,people,units:unitsAll,agOf,daysFor,stdCfg,stdOn,typedAll,crulesOf,crOf,fRulesOf,cleanRule,ruleText,
+  /* ---------- rules in words ----------
+     readRule('Sam never works Fridays') reads one rule written in plain words. It returns {rules, texts}: the rule in the
+     form's own kinds (RULE_TYPES) and how the planner words it, or {err} saying what it could not read. Nothing is saved
+     here: the page shows what was understood, and the rule is added only when you press Add. */
+  const hk=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+  const RW_DAY={sun:0,sunday:0,sundays:0,mon:1,monday:1,mondays:1,tue:2,tues:2,tuesday:2,tuesdays:2,wed:3,weds:3,wednesday:3,wednesdays:3,
+    thu:4,thur:4,thurs:4,thursday:4,thursdays:4,fri:5,friday:5,fridays:5,sat:6,saturday:6,saturdays:6};
+  const RW_GRP=[['kelfield fortinos','KF'],['fortinos','KF'],['fortino','KF'],['fort','KF'],['kelfield dsd','KD'],['dsd','KD'],
+    ['zenway morning az','ZMA'],['morning az','ZMA'],['am az','ZMA'],['zma','ZMA'],['zenway morning dz','ZMD'],['morning dz','ZMD'],['am dz','ZMD'],['zmd','ZMD'],
+    ['zenway night az','ZNA'],['night az','ZNA'],['nt az','ZNA'],['zna','ZNA'],['provincial','PRO'],['prov','PRO'],['pro','PRO'],
+    ['kelfield','KEL'],['kel','KEL'],['zenway','ZEN'],['zen','ZEN']].map(([p,k])=>[p.split(' '),k]).sort((a,b)=>b[0].length-a[0].length);
+  const RW_SHIFT={morning:'AM',mornings:'AM',am:'AM',afternoon:'PM',afternoons:'PM',pm:'PM',night:'NT',nights:'NT',nt:'NT',overnight:'NT',overnights:'NT'};
+  const RW_CLS={az:'AZ',dz:'DZ',azdz:'BOTH'};
+  const RW_PEOPLE={driver:'driver',drivers:'driver',dispatcher:'dispatcher',dispatchers:'dispatcher',people:'',staff:'',guys:'',workers:'',employees:'',
+    everyone:'',everybody:'',anyone:'',anybody:''};
+  const RW_NUM={zero:0,none:0,one:1,single:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12};
+  const RW_NEG=['never','not','no','dont','doesnt','cant','cannot','wont','isnt','arent','shouldnt','mustnt','off','without','avoid','nobody','NOT','OFF'];
+  const RW_WORDS=('to and or in on at the a an all only just never always not no off from between until till through thru every each week weeks day days '+
+    'truck trucks unit units desk dispatch start starts starting work works working max min most least row needs need takes take with for of is are be '+
+    'but except he she they will can may who drives drive driving same gets get has have uses use should must as than more less group depot shift '+
+    'monday tuesday wednesday thursday friday saturday sunday morning night afternoon nights mornings rule rules please make keep sure if when').split(' ');
+  const rwNorm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[‘’`]/g,"'")
+    .replace(/'s\b/g,'').replace(/'/g,'').replace(/-/g,' - ').replace(/\s+/g,' ').trim();
+  const rwEsc=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const isAct=id=>{const p=people.find(x=>x.id===id);return !!p&&p.active!==false};
+  function rwAgencies(){
+    const a=new Set(['ONSTAFF','MLD','GS','NRV']);
+    (Array.isArray(cfg.agencies)?cfg.agencies:[]).forEach(x=>x&&a.add(String(x)));
+    people.forEach(p=>p.agency&&a.add(String(p.agency)));
+    return [...a];
+  }
+  const agWord=w=>rwAgencies().find(a=>a.toLowerCase()===w)||null;
+  let RWV=null,RWN=null;
+  function rwVocab(){
+    if(RWV)return RWV;
+    return RWV=new Set([...RW_WORDS,...Object.keys(RW_DAY),...Object.keys(RW_SHIFT),...Object.keys(RW_CLS),...Object.keys(RW_PEOPLE),
+      ...Object.keys(RW_NUM),...RW_GRP.flatMap(g=>g[0]),...rwAgencies().map(a=>a.toLowerCase())]);
+  }
+  // every way a person can be named: full name, first name, surname, first and last word. One-word names that are also
+  // rule words (like "to") are left out, so only the full name finds that person.
+  function rwNames(){
+    if(RWN)return RWN;
+    const V=rwVocab(),m=new Map();
+    const add=(v,id)=>{v=v.trim();if(!v||v==='-')return;if(!v.includes(' ')&&(V.has(v)||v.length<3))return;if(!m.has(v))m.set(v,new Set());m.get(v).add(id)};
+    for(const p of people){
+      const full=rwNorm(p.name),parts=full.split(' '),words=parts.filter(w=>w!=='-');if(!words.length)continue;
+      [full,words.join(' '),parts.slice(1).join(' '),words.slice(1).join(' '),words[0],words.length>1?words[words.length-1]:'',
+        words.length>2?words[0]+' '+words[words.length-1]:''].forEach(v=>add(v,p.id));
+    }
+    return RWN=[...m.entries()].map(([v,s])=>[v,[...s]]).sort((a,b)=>b[0].split(' ').length-a[0].split(' ').length||b[0].length-a[0].length);
+  }
+  const UNS=x=>`${x} is not a kind of rule the planner knows yet. Ask Claude to add it, or use the boxes below.`;
+  const bareHour=h=>h>=1&&h<=5?h+12:h;// "starts at 2" is 2 PM; 6 to 12 stay morning
+  function readRule(src){
+    const raw=String(src||'').trim();
+    if(!raw)return {err:'Type a rule.'};
+    let s=' '+raw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')+' ';
+    s=s.replace(/[‘’`]/g,"'").replace(/[“”"()[\]{}]/g,' ').replace(/&/g,' and ').replace(/\+/g,' and ');
+    // times: 6am, 6:30 pm, 18:00, noon, midnight
+    const T=[],tm=v=>{T.push(v);return ' §t'+(T.length-1)+' '};
+    s=s.replace(/(\d{1,2})(?::([0-5]\d))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?![a-z])(?!\s*(?:drivers?|dispatchers?|people|staff|az|dz)\b)/g,(m,h,mi,ap)=>{h=Number(h);if(h<1||h>12)return m;
+      return tm(h%12+(ap[0]==='p'?12:0)+(mi?Number(mi)/60:0))});
+    s=s.replace(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g,(m,h,mi)=>tm(Number(h)+Number(mi)/60));
+    s=s.replace(/\b(noon|midday)\b/g,()=>tm(12)).replace(/\bmidnight\b/g,()=>tm(0));
+    s=s.replace(/'s\b/g,'').replace(/'/g,'').replace(/[,;:!?]|\.(?!\d)/g,' ').replace(/\//g,' / ').replace(/-/g,' - ').replace(/\s+/g,' ');
+    // people on the Roster
+    const PS=[],AMB=[];
+    for(const [v,ids] of rwNames()){
+      s=s.replace(new RegExp('(?<= )'+rwEsc(v)+'(?= )','g'),()=>{const act=ids.filter(isAct),use=act.length?act:ids;
+        if(use.length>1){AMB.push({v,ids:use});return '§x'}PS.push(use[0]);return '§p'+(PS.length-1)});
+    }
+    const W=(src,t)=>{s=s.replace(new RegExp('(?<= )(?:'+src+')(?= )','g'),t)};
+    W('(?:7|seven) days (?:a|per) week|every ?day|each day|daily|all week|all days|any day','ALLD');
+    W('no more than|not more than|no more then|at most|at the most|maximum of|maximum|max of|max|up to|upto','ATMOST');
+    W('at least|at the least|minimum of|minimum|min of|min|no less than|not less than|no fewer than|not fewer than','ATLEAST');
+    W('days straight','days INROW');W('straight days','INROW days');
+    W('in a row|consecutive|consecutively|back - to - back|back to back|in succession|running','INROW');
+    W('per week|a week|each week|every week|weekly|a wk|per wk|/ week|/ wk','PERWEEK');
+    W('week days|weekdays|weekday','WKDAYS');W('week ends|weekends|weekend','WKENDS');
+    W('out of|away from|kept off|keep off','NOT');
+    W('days off|day off|off days|off day','OFF');
+    W('start window|starting window|start times?|window','WINDOW');
+    W('az / dz|az - dz|az dz','azdz');W('az (?:and|or) dz','');
+    // dispatch desks
+    const K=[],dk=k=>{K.push(k);return '§k'};
+    W('(?:zenway|zen) (?:morning|am|day) (?:dispatch|desk)(?: desk)?|(?:morning|am) (?:dispatch|desk)(?: desk)?',()=>dk('ZENAM'));
+    W('(?:zenway|zen) (?:night|nt|overnight) (?:dispatch|desk)(?: desk)?|(?:night|nt) (?:dispatch|desk)(?: desk)?',()=>dk('ZENNT'));
+    W('(?:kelfield|kel) (?:dispatch|desk)(?: desk)?',()=>dk('KEL'));
+    // trucks in Units
+    const U=[],UB=[],uOf=c=>unitsAll.find(u=>String(u.unit).toLowerCase()===c);
+    s=s.replace(/(?<= )(?:straight truck|truck|unit|tractor|trailer|reefer)s? (?:(?:#|no|number|num) ?)?#?([a-z0-9]+)(?= )/g,(m,c)=>{const u=uOf(c);
+      if(u){U.push(String(u.unit));return '§u'}UB.push(c);return m});
+    s=s.replace(/(?<= )#([a-z0-9]+)(?= )/g,(m,c)=>{const u=uOf(c);if(u){U.push(String(u.unit));return '§u'}return m});
+    let tk=s.trim().split(' ').filter(Boolean);
+    // names in the order they were written
+    const PO=tk.filter(t=>/^§p\d+$/.test(t)).map(t=>PS[Number(t.slice(2))]);tk=tk.map(t=>/^§p\d+$/.test(t)?'§p':t);
+    const PW=w=>hk(RW_PEOPLE,w);
+    // groups and depots ("night AZ drivers" are people, not the group)
+    const G=[];let gp=false;
+    {const o=[];for(let i=0;i<tk.length;){let hit=null;
+      for(const g of RW_GRP)if(g[0].every((w,j)=>tk[i+j]===w)){hit=g;break}
+      if(hit){const [ph,k]=hit,nx=tk[i+ph.length];
+        if(hk(RW_SHIFT,ph[0])&&PW(nx)){o.push(tk[i]);i++;continue}
+        if(PW(nx))gp=true;
+        G.push(k);o.push('§g');i+=ph.length;continue}
+      o.push(tk[i]);i++}
+     tk=o}
+    // days, ranges (Mon to Fri) and "except"
+    const D=new Set(),DX=new Set();let dayAny=false,except=false;
+    {const o=[];for(let i=0;i<tk.length;i++){const w=tk[i];
+      const dayT=t=>hk(RW_DAY,t)||t==='WKDAYS'||t==='WKENDS';
+      if(['except','excluding','besides'].includes(w)||(w==='but'&&(dayT(tk[i+1])||(tk[i+1]==='not'&&dayT(tk[i+2]))))){except=true;if(tk[i+1]==='not')i++;o.push('EXCEPT');continue}
+      const tg=except?DX:D;
+      if(hk(RW_DAY,w)){const a=RW_DAY[w];
+        if(['to','through','thru','till','until','-'].includes(tk[i+1])&&hk(RW_DAY,tk[i+2])){const b=RW_DAY[tk[i+2]];for(let d=a;;d=(d+1)%7){tg.add(d);if(d===b)break}i+=2}
+        else tg.add(a);
+        dayAny=true;o.push('§d');continue}
+      if(w==='WKDAYS'){[1,2,3,4,5].forEach(d=>tg.add(d));dayAny=true;o.push('§d');continue}
+      if(w==='WKENDS'){[0,6].forEach(d=>tg.add(d));dayAny=true;o.push('§d');continue}
+      if(w==='ALLD'){[0,1,2,3,4,5,6].forEach(d=>tg.add(d));dayAny=true;o.push('§d');continue}
+      o.push(w)}
+     tk=o}
+    if(DX.size&&!D.size)[0,1,2,3,4,5,6].forEach(d=>D.add(d));
+    DX.forEach(d=>D.delete(d));
+    // kinds of people: night AZ drivers, MLD drivers, drivers from MLD, everyone
+    const WH=[];
+    {const o=[];for(let i=0;i<tk.length;i++){const w=tk[i];
+      if(PW(w)){const who={},k=RW_PEOPLE[w];if(k)who.kind=k;
+        while(o.length){const b=o[o.length-1];
+          if(hk(RW_SHIFT,b)&&!who.shift){who.shift=RW_SHIFT[b];o.pop();continue}
+          if(hk(RW_CLS,b)&&!who.cls){who.cls=RW_CLS[b];o.pop();continue}
+          const ag=agWord(b);if(ag&&!who.agency){who.agency=ag;o.pop();continue}
+          if(['all','the','our','every','any','of'].includes(b)){o.pop();continue}
+          break}
+        if(['from','at','with','of'].includes(tk[i+1])&&agWord(tk[i+2])&&!who.agency){who.agency=agWord(tk[i+2]);i+=2}
+        WH.push(who);o.push('§w');continue}
+      o.push(w)}
+     tk=o}
+    // counts and hours written as numbers
+    const N=[];
+    tk=tk.map((w,i)=>{if(/^\d{1,2}(\.\d+)?$/.test(w)){N.push({v:Number(w),i});return '§n'}if(hk(RW_NUM,w)&&!(w==='one'&&tk[i-1]==='no')){N.push({v:RW_NUM[w],i});return '§n'}return w});
+    const hw=w=>tk.includes(w),any=a=>a.some(hw);
+    const neg=any(RW_NEG),only=any(['only','just','exclusively','solely']);
+    const atmost=hw('ATMOST'),atleast=hw('ATLEAST'),inrow=hw('INROW'),perweek=hw('PERWEEK');
+    const startW=any(['start','starts','starting','begin','begins','beginning']);
+    const needs=any(['needs','need','requires','require','wants','want']),takes=any(['takes','take','allows','allow','fits','holds','capacity','cap']);
+    const drive=any(['drives','drive','driving','gets','get','uses','use','has','have','assigned','assign','give','given','keeps','keep']);
+    const countIsDays=N.some(n=>['day','days'].includes(tk[n.i+1]));
+    // hours: written times first, then bare numbers after at / between / from / to / and
+    const hours=()=>{if(T.length)return T.slice();const o=[];N.forEach(n=>{if(['at','between','from','to','and','till','until','-','§g'].includes(tk[n.i-1])||tk[n.i-1]==='WINDOW')o.push(bareHour(n.v))});return o};
+    const out=list=>{const rules=list.map(cleanRule);if(rules.some(r=>!r))return {err:'This rule does not fit. Check the names, days and numbers.'};
+      return {rules,texts:rules.map(ruleText)}};
+    if(AMB.length){const a=AMB[0];return {err:`“${a.v.replace(/ - /g,'-')}” could be ${a.ids.map(nameOf).join(' or ')}. Write the full name.`}}
+    if(any(['vacation','vacations','holiday','holidays','sick','leave']))return {err:'Time off on set dates is changed in View Schedule: click the person on that day. Rules here apply every week.'};
+    if(any(['together','same','pair','paired','partner','apart','separate','separately']))return {err:UNS('Keeping two people together or apart')};
+    if(/ (every other|alternat\w*|week (?:1|2|one|two)|w1|w2) /.test(' '+s+' '))return {err:'Week 1 and Week 2 days are set in the Roster (Days per week, W1 / W2).'};
+    if(any(['pallet','pallets','skids']))return {err:'Truck size rules (straight trucks with enough pallets) go in the Truck size rules table.'};
+    if(any(['overtime','hours','hour','hrs']))return {err:UNS('A limit on hours')};
+    if(any(['before','after','earlier','later','latest','earliest'])&&!G.length&&!K.length)return {err:UNS('A start time range for a person')};
+    // dispatch desks
+    if(K.length){
+      const n=N.length?N[0].v:(neg?0:null);
+      if(n===null)return {err:'Say how many dispatchers, for example “2 dispatchers on the Kelfield desk”.'};
+      if(dayAny&&D.size<7)return {err:UNS('Dispatch desks on some days only')};
+      return out([{type:'desks',k:K[0],n}]);
+    }
+    // a rule for a group: drivers needed, drivers allowed, start window
+    const win=hw('WINDOW')||hw('between')||T.length>=2;
+    if(G.length&&!PS.length&&(win||((atleast||atmost||needs||takes)&&!countIsDays&&!inrow))){
+      const g=G.find(x=>GM[x]);
+      if(!g){const d=G[0];return {err:`Which group at ${DEPN[d]}? ${GRPS.filter(x=>x.dep===d).map(x=>x.full).join(' or ')}.`}}
+      if(win){const h=hours();
+        if(h.length<2)return {err:`Give the earliest and latest start, for example “${GM[g].full} starts between 6 AM and 11 AM”.`};
+        if(h[0]>h[1])return {err:'The earliest start comes after the latest one.'};
+        return out([{type:'window',g,from:h[0],to:h[1]}]);
+      }
+      const n=N.length?N[0].v:null;
+      if(n===null)return {err:`Say how many drivers, for example “${GM[g].full} needs at least 3 ${AZONLY.has(g)?'AZ':'DZ'} drivers”.`};
+      let c=(WH.find(w=>w.cls==='AZ'||w.cls==='DZ')||{}).cls||tk.map(w=>RW_CLS[w]).find(x=>x==='AZ'||x==='DZ');
+      if(!c){const st=seatsOf(cfg)[g]||{},cs=CLS2.filter(k=>(st[k]||[]).some(v=>v>0));c=AZONLY.has(g)?'AZ':cs.length===1?cs[0]:null}
+      if(!c)return {err:`AZ or DZ drivers? For example “${GM[g].full} needs at least ${n} DZ drivers”.`};
+      if(AZONLY.has(g)&&c==='DZ')return {err:`${GM[g].full} only takes AZ drivers.`};
+      return out([{type:atmost||(takes&&!atleast&&!needs)?'seatsMax':'seatsMin',g,c,n,days:D.size?[...D]:[0,1,2,3,4,5,6]}]);
+    }
+    // who the rule is for
+    if(gp)return {err:'Rules cannot pick people by the group they work in yet. Write names, or a kind of driver such as “night AZ drivers”.'};
+    let who=null;
+    if(PS.length){if(WH.some(w=>w.shift||w.cls||w.agency))return {err:'Write names, or a kind of people (like night drivers), not both.'};who={ids:[...new Set(PO)]}}
+    else if(WH.length){who=Object.assign({},...WH)}
+    else{const w={};for(const t of tk){if(hk(RW_SHIFT,t))w.shift=w.shift||RW_SHIFT[t];else if(hk(RW_CLS,t))w.cls=w.cls||RW_CLS[t];else{const a=agWord(t);if(a)w.agency=w.agency||a}}
+      if(Object.keys(w).length)who=w}
+    if(!who){
+      const V=rwVocab(),un=raw.split(/[^A-Za-zÀ-ɏ'-]+/).find(w=>/^[A-ZÀ-Þ]/.test(w)&&!V.has(rwNorm(w))&&!rwNames().some(([v])=>v===rwNorm(w)));
+      return {err:un?`I could not find “${un}” on the Roster. Check the spelling, or write the full name.`:'Say who the rule is for: a name, or a kind of people (night drivers, AZ drivers, everyone from MLD, everyone).'};
+    }
+    if(inrow){const n=N.length?N[0].v:null;
+      if(n===null||n<1||n>6)return {err:'Say how many days in a row, from 1 to 6, for example “at most 3 days in a row”.'};
+      return out([{type:'maxConsec',who,n}])}
+    if(countIsDays&&(atmost||only||perweek||atleast)){
+      if(atleast)return {err:UNS('A smallest number of days')};
+      const n=N.find(n=>['day','days'].includes(tk[n.i+1])).v;
+      return out([{type:'maxDays',who,n}])}
+    // a truck: "drives truck 203", "always gets 203"
+    if(!U.length&&drive){const c=tk.find(t=>uOf(t));if(c)U.push(String(uOf(c).unit))}
+    if(U.length){
+      if(neg)return {err:UNS('Keeping someone off a truck')};
+      if(!who.ids||who.ids.length!==1)return {err:'A truck rule is for one driver: write their name.'};
+      return out([{type:'truck',who,unit:U[0]}])}
+    if(UB.length&&(drive||any(['truck','unit','tractor'])))return {err:`There is no truck ${UB[0].toUpperCase()} in Units.`};
+    // a start time
+    const h=hours();
+    if((startW||T.length)&&dayAny&&D.size<7)return {err:UNS('A start time for some days only')};
+    if((startW||T.length)&&!G.length){
+      if(neg)return {err:UNS('A start time someone must not have')};
+      if(!h.length)return {err:'Give the start time, for example “starts at 7 AM”.'};
+      if(h.length>1)return {err:UNS('A start window for one person')};
+      return out([{type:'start',who,t:h[0]}])}
+    // a group or depot
+    if(G.length){
+      if(dayAny&&D.size<7)return {err:UNS('A group rule for some days only')};
+      const gs=[...new Set(G)];
+      if(!neg&&gs.length>1)return {err:'Someone can always work in only one group or depot. Pick one.'};
+      return out(gs.map(g=>({type:neg?'notGroup':'group',who,g})))}
+    // days
+    if(dayAny){
+      if(except&&DX.size&&!neg&&!only)return out([{type:'dayOff',who,days:[...DX].sort()}]);
+      if(!D.size)return {err:'No days are left after “except”.'};
+      const d=[...D].sort();
+      if(neg)return out([{type:'dayOff',who,days:d}]);
+      if(only)return out([{type:'onlyDays',who,days:d}]);
+      return {err:'Say “only” or “never”, for example “works only on Mondays” or “never works Fridays”. Making someone work a set day is not a kind of rule the planner knows yet.'};
+    }
+    return {err:'I could not tell what the rule is. Try one of the examples.'};
+  }
+  // several rules, one per line
+  function readRules(text){return String(text||'').split(/\n+/).map(l=>l.trim()).filter(Boolean).map(line=>Object.assign({line},readRule(line)))}
+
+  return {cfg,people,units:unitsAll,agOf,daysFor,stdCfg,stdOn,typedAll,crulesOf,crOf,fRulesOf,cleanRule,ruleText,readRule,readRules,
     kenP,kenLock,shP,shLock,activeRules,whoOk,ruleP,seatsEff,winEff,dispEff,pRulesEff,runsEff,defGroup,needType,
     base,snapOf,planDays,trucks};
 }
 
-const API={version:'2026-12-17',DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
+const API={version:'2026-12-17.2',DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
   DEF_SEATS,DEF_WIN,DSLOTS,DEF_DISP,DEF_RUNS,DEF_PRULES,SH_U,RULE_TYPES,has,ymd,parse,addD,sunOf,fmtT,shOf,dispOf,slotOf,seatsOf,winOf,
   seatTot,runsOf,runN,withRuns,seatsLessRuns,pRulesOf,palOf,inWin,dLic,canDrive,effCls,seatCls,typesOf,altOf,wkIdx,wkType,make};
 root.NRVPlanner=API;

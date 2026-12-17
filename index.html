@@ -584,6 +584,30 @@ ol.rules{margin:4px 0 12px;padding-left:22px;line-height:1.55}ol.rules li{margin
 .rfs{font-size:13px;color:var(--mut);padding-bottom:10px}
 .rfrow{flex-basis:100%;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .rfprev{flex:1;min-width:220px;font-size:14px;color:var(--mut)}.rfprev.ok{color:var(--ink);font-weight:600}
+/* Settings: the automatic planner, boxed apart from the other settings */
+p.sreset{margin:18px 0 0}
+.planbox{margin:30px 0 18px;border:2px solid var(--d4);border-radius:16px;background:var(--d4t);padding:16px 20px 20px}
+.plhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.plhead h2{margin:0}
+.plbadge{font-size:12px;font-weight:800;letter-spacing:.03em;background:var(--d4);color:var(--on);border-radius:999px;padding:4px 12px}
+.plsum{margin:8px 0 12px;max-width:920px;line-height:1.5}
+.plsteps{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;padding:0}
+.plsteps li{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13.5px}
+.plsteps li b,.psub .pn{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:var(--d4);color:var(--on);font-size:12.5px;font-weight:800}
+.plcreate{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 4px}.plcreate .hint{margin:0}
+.plsec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px 16px;margin-top:14px}
+.plsec>.psub{margin:0 0 4px;display:flex;align-items:center;gap:10px;font-size:17px}.psub small{font-size:12.5px;color:var(--mut);font-weight:600}
+.plsec.std{background:color-mix(in srgb,var(--off) 55%,var(--card))}
+h4.stdcat{margin:14px 0 2px;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+.rwbox{margin:10px 0 6px}
+.rwbox textarea{display:block;width:100%;box-sizing:border-box;min-height:66px;margin-top:4px;font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;resize:vertical}
+.rwbox textarea:focus{outline:2px solid var(--d4);outline-offset:1px}
+.rwprev{list-style:none;margin:8px 0;padding:0;font-size:14px;line-height:1.45}.rwprev li{padding:2px 0}
+.rwprev .ok{color:var(--ink);font-weight:600}.rwprev .ok::before{content:'✓ Will add: ';color:var(--pro)}
+.rwprev .no{color:var(--bad)}.rwprev .no b{color:var(--ink);font-weight:600}.rwprev .dup{color:var(--mut)}
+.rwex{margin-top:8px}.rwex>summary,.rfbox>summary{cursor:pointer;font-weight:700;color:var(--mut);padding:4px 0}
+.rwex ul{margin:4px 0 0;padding-left:20px;columns:2 320px;column-gap:24px}.rwex li{break-inside:avoid}
+.lnk{background:none;border:0;padding:2px 0;font:inherit;color:var(--d4);cursor:pointer;text-align:left;text-decoration:underline dotted;text-underline-offset:3px}.lnk:hover{text-decoration-style:solid}
+.rfbox{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
 .psub{font-size:15px;margin:16px 0 4px}.rh.plan{border-top:2px solid var(--line);padding-top:14px;margin-top:18px}
 .xrow{display:flex;gap:8px;align-items:center}.xrow input{flex:1;min-width:0}
 ol.std li.sr,ol.fr li.sr,ol.xr li.sr,ul.gone li{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 10px}.srt{flex:1;min-width:240px}.srb{display:inline-flex;gap:6px;flex-wrap:wrap}
@@ -837,6 +861,7 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
 .spl .svc:hover{border-color:currentColor}
 .spl .ins{color:var(--mut)}
 .spl .oos{font-weight:800;color:var(--bad)}
+.spl .ntag{background:var(--nt);color:var(--ntb);border-radius:5px;padding:0 6px;font-weight:700}
 .spl li.out .u{opacity:.5;text-decoration:line-through}
 /* View Schedule bottom: agency cards and the SCHEDULE card centred on the page */
 .agc{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start}
@@ -947,7 +972,8 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
      azonly     built in  Kelfield Fortinos, Zenway Morning AZ and Zenway Night AZ are AZ only
      samegroup            drivers stay in the same group day to day where they can
      shift12    built in  12 hour shifts; a truck is shared only 12 h apart; own truck, then backup, then any
-   Added rules (RULE_TYPES) come from the form in Settings, Planner, and are applied on top of the standing rules.
+   Added rules (RULE_TYPES) come from Settings, Planner: typed in words (readRule reads them) or made with the boxes.
+   They are applied on top of the standing rules.
 
    In the page:   const P = NRVPlanner.make({people, units, cfg});  P.snapOf('2026-12-20')
    On a PC:       node tools/plan.js "<backup file>.json" 2026-12-20
@@ -1574,7 +1600,7 @@ function make(ctx){
     let t=[sh,cl,k].filter(Boolean).join(' ');
     if(w.agency)t=(t||'everyone')+' from '+w.agency;
     if(!t)return {t:'everyone',one:true};
-    return {t:t.charAt(0).toUpperCase()+t.slice(1),one:false};
+    return {t:t.charAt(0).toUpperCase()+t.slice(1),one:/^everyone/.test(t)};
   }
   const gText=g=>GM[g]?GM[g].full:DEPN[g]||g;
   function ruleText(x){
@@ -1598,12 +1624,249 @@ function make(ctx){
     return null;
   }
 
-  return {cfg,people,units:unitsAll,agOf,daysFor,stdCfg,stdOn,typedAll,crulesOf,crOf,fRulesOf,cleanRule,ruleText,
+  /* ---------- rules in words ----------
+     readRule('Sam never works Fridays') reads one rule written in plain words. It returns {rules, texts}: the rule in the
+     form's own kinds (RULE_TYPES) and how the planner words it, or {err} saying what it could not read. Nothing is saved
+     here: the page shows what was understood, and the rule is added only when you press Add. */
+  const hk=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+  const RW_DAY={sun:0,sunday:0,sundays:0,mon:1,monday:1,mondays:1,tue:2,tues:2,tuesday:2,tuesdays:2,wed:3,weds:3,wednesday:3,wednesdays:3,
+    thu:4,thur:4,thurs:4,thursday:4,thursdays:4,fri:5,friday:5,fridays:5,sat:6,saturday:6,saturdays:6};
+  const RW_GRP=[['kelfield fortinos','KF'],['fortinos','KF'],['fortino','KF'],['fort','KF'],['kelfield dsd','KD'],['dsd','KD'],
+    ['zenway morning az','ZMA'],['morning az','ZMA'],['am az','ZMA'],['zma','ZMA'],['zenway morning dz','ZMD'],['morning dz','ZMD'],['am dz','ZMD'],['zmd','ZMD'],
+    ['zenway night az','ZNA'],['night az','ZNA'],['nt az','ZNA'],['zna','ZNA'],['provincial','PRO'],['prov','PRO'],['pro','PRO'],
+    ['kelfield','KEL'],['kel','KEL'],['zenway','ZEN'],['zen','ZEN']].map(([p,k])=>[p.split(' '),k]).sort((a,b)=>b[0].length-a[0].length);
+  const RW_SHIFT={morning:'AM',mornings:'AM',am:'AM',afternoon:'PM',afternoons:'PM',pm:'PM',night:'NT',nights:'NT',nt:'NT',overnight:'NT',overnights:'NT'};
+  const RW_CLS={az:'AZ',dz:'DZ',azdz:'BOTH'};
+  const RW_PEOPLE={driver:'driver',drivers:'driver',dispatcher:'dispatcher',dispatchers:'dispatcher',people:'',staff:'',guys:'',workers:'',employees:'',
+    everyone:'',everybody:'',anyone:'',anybody:''};
+  const RW_NUM={zero:0,none:0,one:1,single:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12};
+  const RW_NEG=['never','not','no','dont','doesnt','cant','cannot','wont','isnt','arent','shouldnt','mustnt','off','without','avoid','nobody','NOT','OFF'];
+  const RW_WORDS=('to and or in on at the a an all only just never always not no off from between until till through thru every each week weeks day days '+
+    'truck trucks unit units desk dispatch start starts starting work works working max min most least row needs need takes take with for of is are be '+
+    'but except he she they will can may who drives drive driving same gets get has have uses use should must as than more less group depot shift '+
+    'monday tuesday wednesday thursday friday saturday sunday morning night afternoon nights mornings rule rules please make keep sure if when').split(' ');
+  const rwNorm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[‘’`]/g,"'")
+    .replace(/'s\b/g,'').replace(/'/g,'').replace(/-/g,' - ').replace(/\s+/g,' ').trim();
+  const rwEsc=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const isAct=id=>{const p=people.find(x=>x.id===id);return !!p&&p.active!==false};
+  function rwAgencies(){
+    const a=new Set(['ONSTAFF','MLD','GS','NRV']);
+    (Array.isArray(cfg.agencies)?cfg.agencies:[]).forEach(x=>x&&a.add(String(x)));
+    people.forEach(p=>p.agency&&a.add(String(p.agency)));
+    return [...a];
+  }
+  const agWord=w=>rwAgencies().find(a=>a.toLowerCase()===w)||null;
+  let RWV=null,RWN=null;
+  function rwVocab(){
+    if(RWV)return RWV;
+    return RWV=new Set([...RW_WORDS,...Object.keys(RW_DAY),...Object.keys(RW_SHIFT),...Object.keys(RW_CLS),...Object.keys(RW_PEOPLE),
+      ...Object.keys(RW_NUM),...RW_GRP.flatMap(g=>g[0]),...rwAgencies().map(a=>a.toLowerCase())]);
+  }
+  // every way a person can be named: full name, first name, surname, first and last word. One-word names that are also
+  // rule words (like "to") are left out, so only the full name finds that person.
+  function rwNames(){
+    if(RWN)return RWN;
+    const V=rwVocab(),m=new Map();
+    const add=(v,id)=>{v=v.trim();if(!v||v==='-')return;if(!v.includes(' ')&&(V.has(v)||v.length<3))return;if(!m.has(v))m.set(v,new Set());m.get(v).add(id)};
+    for(const p of people){
+      const full=rwNorm(p.name),parts=full.split(' '),words=parts.filter(w=>w!=='-');if(!words.length)continue;
+      [full,words.join(' '),parts.slice(1).join(' '),words.slice(1).join(' '),words[0],words.length>1?words[words.length-1]:'',
+        words.length>2?words[0]+' '+words[words.length-1]:''].forEach(v=>add(v,p.id));
+    }
+    return RWN=[...m.entries()].map(([v,s])=>[v,[...s]]).sort((a,b)=>b[0].split(' ').length-a[0].split(' ').length||b[0].length-a[0].length);
+  }
+  const UNS=x=>`${x} is not a kind of rule the planner knows yet. Ask Claude to add it, or use the boxes below.`;
+  const bareHour=h=>h>=1&&h<=5?h+12:h;// "starts at 2" is 2 PM; 6 to 12 stay morning
+  function readRule(src){
+    const raw=String(src||'').trim();
+    if(!raw)return {err:'Type a rule.'};
+    let s=' '+raw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')+' ';
+    s=s.replace(/[‘’`]/g,"'").replace(/[“”"()[\]{}]/g,' ').replace(/&/g,' and ').replace(/\+/g,' and ');
+    // times: 6am, 6:30 pm, 18:00, noon, midnight
+    const T=[],tm=v=>{T.push(v);return ' §t'+(T.length-1)+' '};
+    s=s.replace(/(\d{1,2})(?::([0-5]\d))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?![a-z])(?!\s*(?:drivers?|dispatchers?|people|staff|az|dz)\b)/g,(m,h,mi,ap)=>{h=Number(h);if(h<1||h>12)return m;
+      return tm(h%12+(ap[0]==='p'?12:0)+(mi?Number(mi)/60:0))});
+    s=s.replace(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g,(m,h,mi)=>tm(Number(h)+Number(mi)/60));
+    s=s.replace(/\b(noon|midday)\b/g,()=>tm(12)).replace(/\bmidnight\b/g,()=>tm(0));
+    s=s.replace(/'s\b/g,'').replace(/'/g,'').replace(/[,;:!?]|\.(?!\d)/g,' ').replace(/\//g,' / ').replace(/-/g,' - ').replace(/\s+/g,' ');
+    // people on the Roster
+    const PS=[],AMB=[];
+    for(const [v,ids] of rwNames()){
+      s=s.replace(new RegExp('(?<= )'+rwEsc(v)+'(?= )','g'),()=>{const act=ids.filter(isAct),use=act.length?act:ids;
+        if(use.length>1){AMB.push({v,ids:use});return '§x'}PS.push(use[0]);return '§p'+(PS.length-1)});
+    }
+    const W=(src,t)=>{s=s.replace(new RegExp('(?<= )(?:'+src+')(?= )','g'),t)};
+    W('(?:7|seven) days (?:a|per) week|every ?day|each day|daily|all week|all days|any day','ALLD');
+    W('no more than|not more than|no more then|at most|at the most|maximum of|maximum|max of|max|up to|upto','ATMOST');
+    W('at least|at the least|minimum of|minimum|min of|min|no less than|not less than|no fewer than|not fewer than','ATLEAST');
+    W('days straight','days INROW');W('straight days','INROW days');
+    W('in a row|consecutive|consecutively|back - to - back|back to back|in succession|running','INROW');
+    W('per week|a week|each week|every week|weekly|a wk|per wk|/ week|/ wk','PERWEEK');
+    W('week days|weekdays|weekday','WKDAYS');W('week ends|weekends|weekend','WKENDS');
+    W('out of|away from|kept off|keep off','NOT');
+    W('days off|day off|off days|off day','OFF');
+    W('start window|starting window|start times?|window','WINDOW');
+    W('az / dz|az - dz|az dz','azdz');W('az (?:and|or) dz','');
+    // dispatch desks
+    const K=[],dk=k=>{K.push(k);return '§k'};
+    W('(?:zenway|zen) (?:morning|am|day) (?:dispatch|desk)(?: desk)?|(?:morning|am) (?:dispatch|desk)(?: desk)?',()=>dk('ZENAM'));
+    W('(?:zenway|zen) (?:night|nt|overnight) (?:dispatch|desk)(?: desk)?|(?:night|nt) (?:dispatch|desk)(?: desk)?',()=>dk('ZENNT'));
+    W('(?:kelfield|kel) (?:dispatch|desk)(?: desk)?',()=>dk('KEL'));
+    // trucks in Units
+    const U=[],UB=[],uOf=c=>unitsAll.find(u=>String(u.unit).toLowerCase()===c);
+    s=s.replace(/(?<= )(?:straight truck|truck|unit|tractor|trailer|reefer)s? (?:(?:#|no|number|num) ?)?#?([a-z0-9]+)(?= )/g,(m,c)=>{const u=uOf(c);
+      if(u){U.push(String(u.unit));return '§u'}UB.push(c);return m});
+    s=s.replace(/(?<= )#([a-z0-9]+)(?= )/g,(m,c)=>{const u=uOf(c);if(u){U.push(String(u.unit));return '§u'}return m});
+    let tk=s.trim().split(' ').filter(Boolean);
+    // names in the order they were written
+    const PO=tk.filter(t=>/^§p\d+$/.test(t)).map(t=>PS[Number(t.slice(2))]);tk=tk.map(t=>/^§p\d+$/.test(t)?'§p':t);
+    const PW=w=>hk(RW_PEOPLE,w);
+    // groups and depots ("night AZ drivers" are people, not the group)
+    const G=[];let gp=false;
+    {const o=[];for(let i=0;i<tk.length;){let hit=null;
+      for(const g of RW_GRP)if(g[0].every((w,j)=>tk[i+j]===w)){hit=g;break}
+      if(hit){const [ph,k]=hit,nx=tk[i+ph.length];
+        if(hk(RW_SHIFT,ph[0])&&PW(nx)){o.push(tk[i]);i++;continue}
+        if(PW(nx))gp=true;
+        G.push(k);o.push('§g');i+=ph.length;continue}
+      o.push(tk[i]);i++}
+     tk=o}
+    // days, ranges (Mon to Fri) and "except"
+    const D=new Set(),DX=new Set();let dayAny=false,except=false;
+    {const o=[];for(let i=0;i<tk.length;i++){const w=tk[i];
+      const dayT=t=>hk(RW_DAY,t)||t==='WKDAYS'||t==='WKENDS';
+      if(['except','excluding','besides'].includes(w)||(w==='but'&&(dayT(tk[i+1])||(tk[i+1]==='not'&&dayT(tk[i+2]))))){except=true;if(tk[i+1]==='not')i++;o.push('EXCEPT');continue}
+      const tg=except?DX:D;
+      if(hk(RW_DAY,w)){const a=RW_DAY[w];
+        if(['to','through','thru','till','until','-'].includes(tk[i+1])&&hk(RW_DAY,tk[i+2])){const b=RW_DAY[tk[i+2]];for(let d=a;;d=(d+1)%7){tg.add(d);if(d===b)break}i+=2}
+        else tg.add(a);
+        dayAny=true;o.push('§d');continue}
+      if(w==='WKDAYS'){[1,2,3,4,5].forEach(d=>tg.add(d));dayAny=true;o.push('§d');continue}
+      if(w==='WKENDS'){[0,6].forEach(d=>tg.add(d));dayAny=true;o.push('§d');continue}
+      if(w==='ALLD'){[0,1,2,3,4,5,6].forEach(d=>tg.add(d));dayAny=true;o.push('§d');continue}
+      o.push(w)}
+     tk=o}
+    if(DX.size&&!D.size)[0,1,2,3,4,5,6].forEach(d=>D.add(d));
+    DX.forEach(d=>D.delete(d));
+    // kinds of people: night AZ drivers, MLD drivers, drivers from MLD, everyone
+    const WH=[];
+    {const o=[];for(let i=0;i<tk.length;i++){const w=tk[i];
+      if(PW(w)){const who={},k=RW_PEOPLE[w];if(k)who.kind=k;
+        while(o.length){const b=o[o.length-1];
+          if(hk(RW_SHIFT,b)&&!who.shift){who.shift=RW_SHIFT[b];o.pop();continue}
+          if(hk(RW_CLS,b)&&!who.cls){who.cls=RW_CLS[b];o.pop();continue}
+          const ag=agWord(b);if(ag&&!who.agency){who.agency=ag;o.pop();continue}
+          if(['all','the','our','every','any','of'].includes(b)){o.pop();continue}
+          break}
+        if(['from','at','with','of'].includes(tk[i+1])&&agWord(tk[i+2])&&!who.agency){who.agency=agWord(tk[i+2]);i+=2}
+        WH.push(who);o.push('§w');continue}
+      o.push(w)}
+     tk=o}
+    // counts and hours written as numbers
+    const N=[];
+    tk=tk.map((w,i)=>{if(/^\d{1,2}(\.\d+)?$/.test(w)){N.push({v:Number(w),i});return '§n'}if(hk(RW_NUM,w)&&!(w==='one'&&tk[i-1]==='no')){N.push({v:RW_NUM[w],i});return '§n'}return w});
+    const hw=w=>tk.includes(w),any=a=>a.some(hw);
+    const neg=any(RW_NEG),only=any(['only','just','exclusively','solely']);
+    const atmost=hw('ATMOST'),atleast=hw('ATLEAST'),inrow=hw('INROW'),perweek=hw('PERWEEK');
+    const startW=any(['start','starts','starting','begin','begins','beginning']);
+    const needs=any(['needs','need','requires','require','wants','want']),takes=any(['takes','take','allows','allow','fits','holds','capacity','cap']);
+    const drive=any(['drives','drive','driving','gets','get','uses','use','has','have','assigned','assign','give','given','keeps','keep']);
+    const countIsDays=N.some(n=>['day','days'].includes(tk[n.i+1]));
+    // hours: written times first, then bare numbers after at / between / from / to / and
+    const hours=()=>{if(T.length)return T.slice();const o=[];N.forEach(n=>{if(['at','between','from','to','and','till','until','-','§g'].includes(tk[n.i-1])||tk[n.i-1]==='WINDOW')o.push(bareHour(n.v))});return o};
+    const out=list=>{const rules=list.map(cleanRule);if(rules.some(r=>!r))return {err:'This rule does not fit. Check the names, days and numbers.'};
+      return {rules,texts:rules.map(ruleText)}};
+    if(AMB.length){const a=AMB[0];return {err:`“${a.v.replace(/ - /g,'-')}” could be ${a.ids.map(nameOf).join(' or ')}. Write the full name.`}}
+    if(any(['vacation','vacations','holiday','holidays','sick','leave']))return {err:'Time off on set dates is changed in View Schedule: click the person on that day. Rules here apply every week.'};
+    if(any(['together','same','pair','paired','partner','apart','separate','separately']))return {err:UNS('Keeping two people together or apart')};
+    if(/ (every other|alternat\w*|week (?:1|2|one|two)|w1|w2) /.test(' '+s+' '))return {err:'Week 1 and Week 2 days are set in the Roster (Days per week, W1 / W2).'};
+    if(any(['pallet','pallets','skids']))return {err:'Truck size rules (straight trucks with enough pallets) go in the Truck size rules table.'};
+    if(any(['overtime','hours','hour','hrs']))return {err:UNS('A limit on hours')};
+    if(any(['before','after','earlier','later','latest','earliest'])&&!G.length&&!K.length)return {err:UNS('A start time range for a person')};
+    // dispatch desks
+    if(K.length){
+      const n=N.length?N[0].v:(neg?0:null);
+      if(n===null)return {err:'Say how many dispatchers, for example “2 dispatchers on the Kelfield desk”.'};
+      if(dayAny&&D.size<7)return {err:UNS('Dispatch desks on some days only')};
+      return out([{type:'desks',k:K[0],n}]);
+    }
+    // a rule for a group: drivers needed, drivers allowed, start window
+    const win=hw('WINDOW')||hw('between')||T.length>=2;
+    if(G.length&&!PS.length&&(win||((atleast||atmost||needs||takes)&&!countIsDays&&!inrow))){
+      const g=G.find(x=>GM[x]);
+      if(!g){const d=G[0];return {err:`Which group at ${DEPN[d]}? ${GRPS.filter(x=>x.dep===d).map(x=>x.full).join(' or ')}.`}}
+      if(win){const h=hours();
+        if(h.length<2)return {err:`Give the earliest and latest start, for example “${GM[g].full} starts between 6 AM and 11 AM”.`};
+        if(h[0]>h[1])return {err:'The earliest start comes after the latest one.'};
+        return out([{type:'window',g,from:h[0],to:h[1]}]);
+      }
+      const n=N.length?N[0].v:null;
+      if(n===null)return {err:`Say how many drivers, for example “${GM[g].full} needs at least 3 ${AZONLY.has(g)?'AZ':'DZ'} drivers”.`};
+      let c=(WH.find(w=>w.cls==='AZ'||w.cls==='DZ')||{}).cls||tk.map(w=>RW_CLS[w]).find(x=>x==='AZ'||x==='DZ');
+      if(!c){const st=seatsOf(cfg)[g]||{},cs=CLS2.filter(k=>(st[k]||[]).some(v=>v>0));c=AZONLY.has(g)?'AZ':cs.length===1?cs[0]:null}
+      if(!c)return {err:`AZ or DZ drivers? For example “${GM[g].full} needs at least ${n} DZ drivers”.`};
+      if(AZONLY.has(g)&&c==='DZ')return {err:`${GM[g].full} only takes AZ drivers.`};
+      return out([{type:atmost||(takes&&!atleast&&!needs)?'seatsMax':'seatsMin',g,c,n,days:D.size?[...D]:[0,1,2,3,4,5,6]}]);
+    }
+    // who the rule is for
+    if(gp)return {err:'Rules cannot pick people by the group they work in yet. Write names, or a kind of driver such as “night AZ drivers”.'};
+    let who=null;
+    if(PS.length){if(WH.some(w=>w.shift||w.cls||w.agency))return {err:'Write names, or a kind of people (like night drivers), not both.'};who={ids:[...new Set(PO)]}}
+    else if(WH.length){who=Object.assign({},...WH)}
+    else{const w={};for(const t of tk){if(hk(RW_SHIFT,t))w.shift=w.shift||RW_SHIFT[t];else if(hk(RW_CLS,t))w.cls=w.cls||RW_CLS[t];else{const a=agWord(t);if(a)w.agency=w.agency||a}}
+      if(Object.keys(w).length)who=w}
+    if(!who){
+      const V=rwVocab(),un=raw.split(/[^A-Za-zÀ-ɏ'-]+/).find(w=>/^[A-ZÀ-Þ]/.test(w)&&!V.has(rwNorm(w))&&!rwNames().some(([v])=>v===rwNorm(w)));
+      return {err:un?`I could not find “${un}” on the Roster. Check the spelling, or write the full name.`:'Say who the rule is for: a name, or a kind of people (night drivers, AZ drivers, everyone from MLD, everyone).'};
+    }
+    if(inrow){const n=N.length?N[0].v:null;
+      if(n===null||n<1||n>6)return {err:'Say how many days in a row, from 1 to 6, for example “at most 3 days in a row”.'};
+      return out([{type:'maxConsec',who,n}])}
+    if(countIsDays&&(atmost||only||perweek||atleast)){
+      if(atleast)return {err:UNS('A smallest number of days')};
+      const n=N.find(n=>['day','days'].includes(tk[n.i+1])).v;
+      return out([{type:'maxDays',who,n}])}
+    // a truck: "drives truck 203", "always gets 203"
+    if(!U.length&&drive){const c=tk.find(t=>uOf(t));if(c)U.push(String(uOf(c).unit))}
+    if(U.length){
+      if(neg)return {err:UNS('Keeping someone off a truck')};
+      if(!who.ids||who.ids.length!==1)return {err:'A truck rule is for one driver: write their name.'};
+      return out([{type:'truck',who,unit:U[0]}])}
+    if(UB.length&&(drive||any(['truck','unit','tractor'])))return {err:`There is no truck ${UB[0].toUpperCase()} in Units.`};
+    // a start time
+    const h=hours();
+    if((startW||T.length)&&dayAny&&D.size<7)return {err:UNS('A start time for some days only')};
+    if((startW||T.length)&&!G.length){
+      if(neg)return {err:UNS('A start time someone must not have')};
+      if(!h.length)return {err:'Give the start time, for example “starts at 7 AM”.'};
+      if(h.length>1)return {err:UNS('A start window for one person')};
+      return out([{type:'start',who,t:h[0]}])}
+    // a group or depot
+    if(G.length){
+      if(dayAny&&D.size<7)return {err:UNS('A group rule for some days only')};
+      const gs=[...new Set(G)];
+      if(!neg&&gs.length>1)return {err:'Someone can always work in only one group or depot. Pick one.'};
+      return out(gs.map(g=>({type:neg?'notGroup':'group',who,g})))}
+    // days
+    if(dayAny){
+      if(except&&DX.size&&!neg&&!only)return out([{type:'dayOff',who,days:[...DX].sort()}]);
+      if(!D.size)return {err:'No days are left after “except”.'};
+      const d=[...D].sort();
+      if(neg)return out([{type:'dayOff',who,days:d}]);
+      if(only)return out([{type:'onlyDays',who,days:d}]);
+      return {err:'Say “only” or “never”, for example “works only on Mondays” or “never works Fridays”. Making someone work a set day is not a kind of rule the planner knows yet.'};
+    }
+    return {err:'I could not tell what the rule is. Try one of the examples.'};
+  }
+  // several rules, one per line
+  function readRules(text){return String(text||'').split(/\n+/).map(l=>l.trim()).filter(Boolean).map(line=>Object.assign({line},readRule(line)))}
+
+  return {cfg,people,units:unitsAll,agOf,daysFor,stdCfg,stdOn,typedAll,crulesOf,crOf,fRulesOf,cleanRule,ruleText,readRule,readRules,
     kenP,kenLock,shP,shLock,activeRules,whoOk,ruleP,seatsEff,winEff,dispEff,pRulesEff,runsEff,defGroup,needType,
     base,snapOf,planDays,trucks};
 }
 
-const API={version:'2026-12-17',DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
+const API={version:'2026-12-17.2',DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
   DEF_SEATS,DEF_WIN,DSLOTS,DEF_DISP,DEF_RUNS,DEF_PRULES,SH_U,RULE_TYPES,has,ymd,parse,addD,sunOf,fmtT,shOf,dispOf,slotOf,seatsOf,winOf,
   seatTot,runsOf,runN,withRuns,seatsLessRuns,pRulesOf,palOf,inWin,dLic,canDrive,effCls,seatCls,typesOf,altOf,wkIdx,wkType,make};
 root.NRVPlanner=API;
@@ -2153,19 +2416,23 @@ function dayText(d){
   if(away.V.length)L.push('','VACATION: '+away.V.map(x=>x.r.p.name).join(', '));
   return L.join('\n');
 }
-// spare units for a day: every unit on the Units list that no one starts on that day (out of service ones included and marked)
+// spare units for a day: every unit on the Units list that no one starts on during the day shift. A unit used only by
+// a night driver is free in the day, so it shows too, marked with the night start (user asked, Dec 17 2026).
+// Out of service units are included and marked.
+const NIGHT_FROM=17;// starts from 5 PM on are the night shift
 function spareUnits(d){
-  const P=S.P,used=new Set();
-  for(const r of P.all){const c=r.cells[d];if(c.st==='W'&&c.u)used.add(String(c.u))}
-  return S.units.filter(u=>!used.has(String(u.unit))&&String(u.unit)!=='OWN')
+  const P=S.P,day=new Set(),night={};
+  for(const r of P.all){const c=r.cells[d];if(c.st!=='W'||!c.u)continue;const k=String(c.u),t=Number(has(c.t)?c.t:r.start);
+    if(t>=NIGHT_FROM){if(!night[k]||t<night[k].t)night[k]={t,name:r.p.name}}else day.add(k)}
+  return S.units.filter(u=>!day.has(String(u.unit))&&String(u.unit)!=='OWN')
     .sort((a,b)=>(a.type===b.type?0:a.type==='T'?-1:1)||String(a.unit).localeCompare(String(b.unit),undefined,{numeric:true}))
-    .map(u=>({u,out:u.active===false}));
+    .map(u=>({u,out:u.active===false,night:night[String(u.unit)]||null}));
 }
 // View Schedule: Spare Units card under Provincial
 function spareCard(d){
   const L=spareUnits(d),inS=L.filter(x=>!x.out).length;
-  const grp=(t,lab)=>{const G=L.filter(x=>x.u.type===t);return G.length?`<h4>${lab}<span class="cl">${G.length}</span></h4><ul class="spl">${G.map(({u,out})=>`<li class="${out?'out':''}"><span class="u ${t==='T'?'T':''}">${esc(u.unit)}</span>${DEPS.includes(u.depot)?`<i class="d d-${u.depot}">${u.depot}</i>`:`<small>${esc(u.depot||'')}</small>`}${u.type==='S'&&has(u.pallets)?`<small>${esc(u.pallets)} pal</small>`:''}<span class="sp"></span><button type="button" class="svc ${out?'oos':'ins'}" data-svc="${esc(u.id)}" title="${esc('Click to mark unit '+u.unit+(out?' in service':' out of service'))}">${out?'Out of service':'In service'}</button></li>`).join('')}</ul>`:''};
-  return `<div class="dcol spare"><h3>Spare Units<small>${inS} ready${L.length-inS?` · ${L.length-inS} out`:''}</small></h3>${L.length?grp('T','Tractors')+grp('S','Straight trucks'):'<p class="none">Every unit is in use today.</p>'}</div>`;
+  const grp=(t,lab)=>{const G=L.filter(x=>x.u.type===t);return G.length?`<h4>${lab}<span class="cl">${G.length}</span></h4><ul class="spl">${G.map(({u,out,night})=>`<li class="${out?'out':''}"><span class="u ${t==='T'?'T':''}">${esc(u.unit)}</span>${DEPS.includes(u.depot)?`<i class="d d-${u.depot}">${u.depot}</i>`:`<small>${esc(u.depot||'')}</small>`}${u.type==='S'&&has(u.pallets)?`<small>${esc(u.pallets)} pal</small>`:''}${night?`<small class="ntag" title="${esc('Free in the day. '+night.name+' starts on it at '+fmtT(night.t)+'.')}">Night ${fmtT(night.t)}</small>`:''}<span class="sp"></span><button type="button" class="svc ${out?'oos':'ins'}" data-svc="${esc(u.id)}" title="${esc('Click to mark unit '+u.unit+(out?' in service':' out of service'))}">${out?'Out of service':'In service'}</button></li>`).join('')}</ul>`:''};
+  return `<div class="dcol spare"><h3 title="Units no one starts on during the day shift. A unit marked Night is used by a night driver and free in the day.">Spare Units<small>day shift · ${inS} ready${L.length-inS?` · ${L.length-inS} out`:''}</small></h3>${L.length?grp('T','Tractors')+grp('S','Straight trucks'):'<p class="none">Every unit is in use on the day shift.</p>'}</div>`;
 }
 // special run on View Schedule: click the ★ run name (or "no driver yet") to pick who does it that day. The picked
 // driver moves into the run's group at the run's start time; whoever had it stays in their group as a regular seat.
@@ -2290,8 +2557,8 @@ function dayTableHtml(d){
   const gap='<table cellspacing="0" cellpadding="0" width="100%"><tr><td style="height:10px;font-size:1px;line-height:1px">&nbsp;</td></tr></table>';
   // spare units under Kelfield: three to a row so the page stays on one letter sheet; out of service in red
   const spareT=()=>{
-    const L=spareUnits(d);plain.push('SPARE UNITS  '+(L.map(({u,out})=>u.unit+' '+(LET[u.depot]||u.depot||'')+(out?' (out of service)':'')).join(', ')||'none'),'');
-    const SG='rgb(120,128,138)',cells=L.map(({u,out})=>`<td style="${cell}background:${out?'rgb(253,236,236)':'#ffffff'};white-space:nowrap;font-weight:bold;width:33%">${esc(u.unit)}${LET[u.depot]?`&nbsp;<span style="background:${rgb(RGB[u.depot])};color:#ffffff;font-size:7.5pt;padding:0 4px">${LET[u.depot]}</span>`:''}${out?`<br><span style="color:${rgb(RED)};font-size:8pt">OUT OF SERVICE</span>`:''}</td>`);
+    const L=spareUnits(d);plain.push('SPARE UNITS (day shift)  '+(L.map(({u,out,night})=>u.unit+' '+(LET[u.depot]||u.depot||'')+(out?' (out of service)':'')+(night?' (night '+fmtT(night.t)+')':'')).join(', ')||'none'),'');
+    const SG='rgb(120,128,138)',cells=L.map(({u,out,night})=>`<td style="${cell}background:${out?'rgb(253,236,236)':'#ffffff'};white-space:nowrap;font-weight:bold;width:33%">${esc(u.unit)}${LET[u.depot]?`&nbsp;<span style="background:${rgb(RGB[u.depot])};color:#ffffff;font-size:7.5pt;padding:0 4px">${LET[u.depot]}</span>`:''}${out?`<br><span style="color:${rgb(RED)};font-size:8pt">OUT OF SERVICE</span>`:night?`<br><span style="color:rgb(74,79,191);font-size:8pt">NIGHT ${fmtT(night.t).toUpperCase()}</span>`:''}</td>`);
     let rows='';for(let i=0;i<cells.length;i+=3)rows+=`<tr>${cells.slice(i,i+3).join('')}${'<td style="border:1px solid #d5dae0"></td>'.repeat(Math.max(0,3-cells.slice(i,i+3).length))}</tr>`;
     return `<table cellspacing="0" cellpadding="0" width="100%" style="border-collapse:collapse;width:100%;table-layout:fixed;border:1.5px solid ${SG};page-break-inside:avoid">`
       +`<tr><td colspan="3" style="background:${SG};color:#ffffff;${F}font-size:12pt;font-weight:bold;padding:4px 7px;border:1px solid ${SG}">Spare Units <span style="font-size:8.5pt;font-weight:normal">· ${L.filter(x=>!x.out).length} ready${L.some(x=>x.out)?' · '+L.filter(x=>x.out).length+' out':''}</span></td></tr>`
@@ -2397,7 +2664,7 @@ function pdfDay(doc,d,s,pv){
   // spare units under Kelfield, three to a row, as in the Day table; out of service in red
   {
     const L=spareUnits(d),x=M+cw+gap,SG=[120,128,138],rows=[];
-    const cells=L.map(({u,out})=>({content:pt(String(u.unit))+(out?'\n ':''),let:LET[u.depot]||'',out,styles:{fillColor:out?[253,236,236]:[255,255,255],fontStyle:'bold'}}));
+    const cells=L.map(({u,out,night})=>({content:pt(String(u.unit))+(out||night?'\n ':''),let:LET[u.depot]||'',out,nt:night&&!out?'NIGHT '+fmtT(night.t).toUpperCase():'',styles:{fillColor:out?[253,236,236]:[255,255,255],fontStyle:'bold'}}));
     for(let i=0;i<cells.length;i+=3){const r=cells.slice(i,i+3);while(r.length<3)r.push({content:'',styles:{fillColor:[255,255,255]}});rows.push(r)}
     if(!rows.length)rows.push([{content:'Every unit is in use.',colSpan:3}]);
     const rdy=L.filter(x=>!x.out).length,o=L.length-rdy;
@@ -2410,8 +2677,9 @@ function pdfDay(doc,d,s,pv){
         const raw=h.cell.raw||{},c=h.cell;
         // "· 7 ready" right after the title in smaller type, as on the SCHEDULE card
         if(raw.sub){doc.setFont('helvetica','bold');doc.setFontSize(fs(13));const tw=doc.getTextWidth('Spare Units');doc.setFont('helvetica','normal');doc.setFontSize(fs(9.5));doc.setTextColor(255);doc.text(pt(raw.sub),c.x+c.padding('left')+tw+5,c.y+c.height/2,{baseline:'middle'})}
-        if(raw.let){doc.setFont('helvetica','bold');doc.setFontSize(fs(10));const tw=doc.getTextWidth(String(c.text[0]||'')),b=11*s+2,bx=c.x+c.padding('left')+tw+5,by=raw.out?c.y+c.padding('top'):c.y+(c.height-b)/2;doc.setFillColor(...(RGB[Object.keys(LET).find(k=>LET[k]===raw.let)]||INK));doc.rect(bx,by,b,b,'F');doc.setTextColor(255);doc.setFontSize(fs(8.5));doc.text(raw.let,bx+b/2,by+b/2,{align:'center',baseline:'middle'})}
+        if(raw.let){doc.setFont('helvetica','bold');doc.setFontSize(fs(10));const tw=doc.getTextWidth(String(c.text[0]||'')),b=11*s+2,bx=c.x+c.padding('left')+tw+5,by=raw.out||raw.nt?c.y+c.padding('top'):c.y+(c.height-b)/2;doc.setFillColor(...(RGB[Object.keys(LET).find(k=>LET[k]===raw.let)]||INK));doc.rect(bx,by,b,b,'F');doc.setTextColor(255);doc.setFontSize(fs(8.5));doc.text(raw.let,bx+b/2,by+b/2,{align:'center',baseline:'middle'})}
         if(raw.out){doc.setFont('helvetica','normal');doc.setFontSize(fs(8));doc.setTextColor(...RED);doc.text('OUT OF SERVICE',c.x+c.padding('left'),c.y+c.height-4*s*pv)}
+        else if(raw.nt){doc.setFont('helvetica','normal');doc.setFontSize(fs(8));doc.setTextColor(74,79,191);doc.text(raw.nt,c.x+c.padding('left'),c.y+c.height-4*s*pv)}
       }});
     yR=doc.lastAutoTable.finalY+10*s;
   }
@@ -3103,11 +3371,16 @@ function renderSettings(){
   if(mv.length||sh.length)h+=`<ul class="wkl">${mv.map(r=>`<li><b>${esc(r.p.name)}</b> moved ${r.moved.map(([a,b])=>`${DAYS[a]} → ${DAYS[b]}`).join(', ')} (no open seat that day)</li>`).join('')}${sh.map(r=>`<li><b>${esc(r.p.name)}</b> works ${r.days-r.short.length} of ${r.days} days: no open seat on ${r.short.map(d=>DAYS[d]).join(', ')} or any other day they can work</li>`).join('')}</ul>`;
   h+=`<div class="rh" id="s-desks"><h2>Dispatchers on duty per day</h2><p>Create schedule puts this many dispatchers on each desk every day. Dispatchers without a driving licence always dispatch. Dispatchers with AZ or DZ take any desk that is still open and drive the other days they work. Provincial has no dispatcher.</p></div>
     <div class="dset">${DSLOTS.map(s=>`<label class="inl">${esc(s.n)} <select class="ss" data-k="disp" data-s="${s.k}" aria-label="${esc(s.n+' per day')}">${[0,1,2,3].map(n=>`<option value="${n}" ${n===dn[s.k]?'selected':''}>${n}</option>`).join('')}</select></label>`).join('')}</div>`;
+  h+=`<p class="sreset"><button class="btn" type="button" id="sreset" title="Puts drivers needed, start windows, special runs, dispatch desks, truck size rules and switched-off standing rules back to how they started. Your own planner rules stay.">Reset these settings to defaults</button></p>`;
   h+=renderPlanner();
-  h+=`<p><button class="btn" type="button" id="sreset">Reset to defaults</button></p>`;
   $('v-settings').innerHTML=h;
 }
 $('v-settings').addEventListener('focusout',()=>{if(S.dirty)setTimeout(render,0)});
+// the words box: show what the planner understood while typing; Enter adds, Shift+Enter starts a new line
+$('v-settings').addEventListener('input',e=>{if(e.target.id!=='rwin')return;S.rw=e.target.value;const L=rwLines(),b=rwCount(L);$('rwprev').innerHTML=rwPrevHtml(L);const k=$('rwadd');k.disabled=!b.n;k.textContent=b.lab});
+$('v-settings').addEventListener('keydown',e=>{if(e.target.id==='rwin'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();rwAdd()}});
+// keep "Examples" and "Or build a rule with boxes" open or closed across redraws
+$('v-settings').addEventListener('toggle',e=>{const d=e.target;if(!d.classList)return;if(d.classList.contains('rfbox'))S.rfOpen=d.open;if(d.classList.contains('rwex'))S.rwExOpen=d.open},true);
 /* ---------- planner rules (Settings, bottom) ---------- */
 /* standing rules: each has an id. Deleting one (config.stdOff) switches it off in the planner. Editing one (config.stdEdit)
    gives it new wording, which Integrate rules turns into planner rules; once that is in the planner the original is off.
@@ -3125,7 +3398,7 @@ function stdRules(){
     {id:'protruck',kind:'text',html:'Every truck parked at <b>Provincial</b> in Units is used every day Provincial has drivers, and only by a driver working for Provincial.',off:'trucks parked at Provincial can go to any depot'},
     {id:'nrvdays',kind:'text',html:'Drivers from the <b>NRV</b> agency always get their full number of days for the week. When a day is full, a driver from another agency gives up the seat.',off:'NRV drivers can get a shorter week like everyone else'},
     {id:'moveshort',kind:'text',html:'When a day has more drivers than are needed, the extra driver moves to another day he can work that still needs drivers. If there is none, he gets a shorter week.',off:'the extra driver gets a shorter week straight away'},
-    ...pRulesOf().map((x,i)=>({id:'truck:'+i,kind:'truck',i,html:esc(prLab(x))+' (truck size rules below).'})),
+    ...pRulesOf().map((x,i)=>({id:'truck:'+i,kind:'truck',i,html:esc(prLab(x))+' (Truck size rules, above).'})),
     {id:'windows',kind:'jump',jump:'s-need',html:`A driver only works in a group whose start window includes his start time (for example Fortinos ${fmtT(W.KF[0])} to ${fmtT(W.KF[1])}). A special run sets its own start time.`,off:'start windows are ignored, Main depot and the drivers needed decide the group'},
     {id:'runs',kind:'jump',jump:'s-runs',html:'Special runs are filled first, by the same driver day to day where possible.',off:'special runs are left out of new schedules'},
     {id:'desks',kind:'jump',jump:'s-desks',html:`Dispatch desks: ${DSLOTS.map(s=>dn[s.k]+' on '+esc(s.n.replace(' dispatch',''))).join(', ')} every day. Dispatchers without a driving licence always dispatch; dispatchers with AZ or DZ drive when no desk is open. Provincial has no dispatcher.`,off:'no desks are planned, dispatchers with a licence drive every day they work'},
@@ -3201,40 +3474,102 @@ function rfHtml(){
   return `<div class="rform" id="rform">${sel('type','Kind of rule',RF_TYPES.map(t=>opt(t,RULE_TYPES[t].charAt(0).toUpperCase()+RULE_TYPES[t].slice(1),f.type)).join(''))}${fl}
     <div class="rfrow"><span class="rfprev${chk.err?'':' ok'}" id="rfprev">${esc(chk.err?chk.err:'Will add: '+chk.text)}</span><button type="button" class="btn p" id="rfadd" ${chk.err?'disabled':''}>Add rule</button></div></div>`;
 }
+// Settings, Planner: everything the automatic planner uses, in one box (user asked, Dec 17 2026). Create schedule at the
+// top, then 1 your rules (typed in words or built with boxes), 2 truck size rules, 3 the standing rules at the bottom.
+const STD_CAT=[['Where the plan comes from',['source']],
+  ['Who works, where and when',['mainwork','windows','runs','desks','class','azonly','samegroup','nrvdays','moveshort']],
+  ['Trucks',['shift12','zendz','prostart','protruck','kenown','sh205','truck']]];
 function renderPlanner(){
   const pr=pRulesOf(),xr=xRulesOf(),{off,ed}=stdCfg(),SR=stdRules(),X=PX();
+  const fr=Array.isArray((S.cfg||{}).frules)?S.cfg.frules:[],frOk=fr.filter(x=>X.cleanRule(x)).length;
+  const onStd=SR.filter(r=>!off.includes(r.id)),gone=SR.filter(r=>off.includes(r.id));
   // rules typed before the form: only the ones Claude already turned into planner rules still count
   const rst=t=>{const c=crOf(t);
     if(c&&c.status==='ok')return `<span class="rst ok">✓ In the planner: ${esc(c.summary||'added')}</span>`;
-    return '<span class="rst no">Not used by the planner. Add it with the form above, then remove it here.</span>'};
+    return '<span class="rst no">Not used by the planner. Type it in the box above, then remove it here.</span>'};
   const est=(t,orig)=>{const c=crOf(t);
     if(c&&c.status==='ok')return `<span class="rst ok">✓ Your wording is in the planner: ${esc(c.summary||'added')}</span>`;
     return `<span class="rst no">Your wording is not used by the planner; the original rule still is: ${esc(orig)}. Press Undo edit to tidy this up.</span>`};
   const btns=r=>{
-    if(r.kind==='built')return '<span class="bi" title="The planner cannot work without this rule">Built in</span>';
+    if(r.kind==='built')return '<span class="bi" title="This is how the planner works, so it cannot be switched off">Built in</span>';
     const t=has(ed[r.id])&&String(ed[r.id]).trim();
-    return `${r.kind==='jump'||r.kind==='truck'?`<button type="button" class="btn sm" data-sedit="${esc(r.id)}">Edit</button>`:''}${t?`<button type="button" class="btn sm" data-sundo="${esc(r.id)}">Undo edit</button>`:''}<button type="button" class="btn sm" data-sdel="${esc(r.id)}">Delete</button>`};
+    return `${r.kind==='jump'||r.kind==='truck'?`<button type="button" class="btn sm" data-sedit="${esc(r.id)}" title="Goes to the numbers this rule uses">Change numbers</button>`:''}${t?`<button type="button" class="btn sm" data-sundo="${esc(r.id)}" title="Puts back the original wording of this rule">Undo edit</button>`:''}<button type="button" class="btn sm" data-sdel="${esc(r.id)}" title="${r.kind==='truck'?'Removes this truck size rule':'Stops the planner using this rule in new schedules. You can switch it back on at the end of this list.'}">${r.kind==='truck'?'Remove':'Switch off'}</button>`};
   const row=r=>{const t=String(ed[r.id]||'').trim();
     return `<li class="sr"><span class="srt">${t?`<span class="was">${r.html}</span><br>${esc(t)}`:r.html}</span><span class="srb">${btns(r)}</span>${t?est(t,plainT(r.html)):''}</li>`};
-  let h=`<div class="rh plan"><h2>Planner</h2><p>Create schedule hands the Roster, Units and Settings, as they are when you press it, to the planner (the file planner.js). The planner follows every standing rule below and your added rules. Weeks already created keep their plan until you create them again.</p><p><button class="btn p" type="button" id="plancreate">Create schedule</button></p></div>`;
-  h+=`<h3 class="psub">Standing rules</h3><p class="hint"><b>Edit</b> takes you to a rule's numbers in Settings. <b>Delete</b> switches a rule off for new schedules; deleted rules can be restored below. Built in rules cannot be changed: the planner cannot work without them. To add a rule of your own, use <b>Your added rules</b> below.</p>
-    <ol class="rules std">${SR.filter(r=>!off.includes(r.id)).map(row).join('')}</ol>`;
-  const gone=SR.filter(r=>off.includes(r.id));
-  if(gone.length)h+=`<p class="hint" style="margin-top:4px"><b>Deleted standing rules</b> (switched off for new schedules)</p><ul class="rules gone">${gone.map(r=>`<li><span class="srt"><s>${plainT(r.html).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</s><br><small>Now: ${esc(r.off||'switched off')}.</small></span><span class="srb"><button type="button" class="btn sm" data-srest="${esc(r.id)}">Restore</button></span></li>`).join('')}</ul>`;
-  h+=`<h3 class="psub" id="s-truck">Truck size rules</h3><p class="hint">The planner gives the group big enough straight trucks for the week, using the smallest truck that qualifies, and flags any day that is still short.</p>
+  let h=`<section class="planbox" id="s-planner" aria-labelledby="pl-h">
+  <div class="plhead"><h2 id="pl-h">Automatic planner</h2><span class="plbadge" title="The planner works by itself: it runs when you press Create schedule">Runs when you press Create schedule</span></div>
+  <p class="plsum">The planner fills in the schedule for you. It reads the <b>Roster</b>, the <b>Units</b> and the settings above, follows the rules in this box, and plans the weeks you pick. Weeks already created keep their plan until you create them again.</p>
+  <ol class="plsteps" aria-label="How the planner works"><li><b>1</b>Reads the Roster, Units and Settings</li><li><b>2</b>Follows ${frOk} rule${frOk===1?'':'s'} of yours and ${onStd.length} standing rules</li><li><b>3</b>Fills in the weeks you pick</li></ol>
+  <p class="plcreate"><button class="btn p" type="button" id="plancreate" title="Opens the Create schedule window: pick the weeks and the planner fills them in. Nothing changes until you confirm there.">Create schedule…</button><span class="hint">Opens a window where you pick the weeks. Nothing changes until you confirm there.</span></p>`;
+  // 1 your rules
+  h+=`<div class="plsec" id="s-added"><h3 class="psub"><span class="pn">1</span>Your rules<small>${fr.length?fr.length+' added':'none yet'}</small></h3>
+    <p class="hint">Rules for particular people, groups or desks, on top of the standing rules. Type a rule in plain words, check what the planner understood, then press <b>Add rule</b>. Every rule added or removed shows in History.</p>`;
+  if(fr.length)h+=`<ol class="rules fr">${fr.map((x,i)=>{const t=x&&X.ruleText(x);return `<li class="sr"><span class="srt">${t?esc(t):'<span class="rst no" style="margin:0">This rule names a driver, truck or group that is gone, so the planner skips it. Remove it.</span>'}</span><span class="srb"><button type="button" class="btn sm" data-frdel="${i}" title="Removes this rule. The planner stops following it in new schedules.">Remove</button></span></li>`}).join('')}</ol>`;
+  h+=rwHtml();
+  h+=`<details class="rfbox" ${S.rfOpen?'open':''}><summary title="Shows boxes to build a rule step by step, instead of typing it">Or build a rule with boxes</summary>${rfHtml()}</details>`;
+  if(xr.some(t=>String(t).trim()))h+=`<p class="hint" style="margin-top:14px"><b>Rules typed before the planner could read words</b></p><ol class="rules xr">${xr.map((t,i)=>String(t).trim()?`<li class="sr"><span class="srt">${esc(String(t).trim())}</span><span class="srb"><button type="button" class="btn sm" data-xdel="${i}" title="Removes this old rule">Remove</button></span>${rst(String(t).trim())}</li>`:'').join('')}</ol>`;
+  h+='</div>';
+  // 2 truck size rules
+  h+=`<div class="plsec" id="s-truck"><h3 class="psub"><span class="pn">2</span>Truck size rules<small>${pr.length}</small></h3><p class="hint">A group gets big enough straight trucks for the week: the planner uses the smallest truck that qualifies and flags any day that is still short.</p>
     <div class="scroll"><table class="list runs"><thead><tr><th>Group</th><th>At least</th><th>Straight trucks with</th><th></th></tr></thead><tbody>${pr.map((x,i)=>`<tr data-pr="${i}">
     <td><select class="pr" data-pk="g" aria-label="Group">${DEPS.map(dep=>`<optgroup label="${DEPN[dep]}">${GRPS.filter(g=>g.dep===dep).map(g=>`<option value="${g.k}" ${g.k===x.g?'selected':''}>${esc(g.full)}</option>`).join('')}</optgroup>`).join('')}</select></td>
     <td><select class="pr" data-pk="n" aria-label="How many trucks">${[1,2,3,4,5,6].map(n=>`<option value="${n}" ${n===x.n?'selected':''}>${n}</option>`).join('')}</select></td>
     <td><select class="pr" data-pk="min" aria-label="Minimum pallets">${PAL_OPTS.map(n=>`<option value="${n}" ${n===x.min?'selected':''}>${n} or more pallets</option>`).join('')}</select></td>
-    <td><button type="button" class="btn" data-pdel="${i}">Remove</button></td></tr>`).join('')||'<tr><td colspan="4">No truck size rules. Add one with + Add truck size rule below.</td></tr>'}</tbody></table></div>`;
-  h+='<p class="bar" style="margin:0 0 6px"><button class="btn" type="button" id="padd">+ Add truck size rule</button></p>';
-  // added rules, made with the form
-  const fr=Array.isArray((S.cfg||{}).frules)?S.cfg.frules:[];
-  h+=`<h3 class="psub" id="s-added">Your added rules</h3><p class="hint">Rules for particular people, groups or desks, on top of the standing rules. Pick the kind of rule, fill in the boxes and press <b>Add rule</b>: the planner follows it every time you press Create schedule. Weeks already created change only when you create them again. Every rule added or removed shows in History.</p>`;
-  h+=fr.length?`<ol class="rules fr">${fr.map((x,i)=>{const t=x&&X.ruleText(x);return `<li class="sr"><span class="srt">${t?esc(t):'<span class="rst no" style="margin:0">This rule names a driver, truck or group that is gone, so the planner skips it. Remove it.</span>'}</span><span class="srb"><button type="button" class="btn sm" data-frdel="${i}">Remove</button></span></li>`}).join('')}</ol>`:'<p class="hint" style="margin:0 0 8px"><i>No added rules yet.</i></p>';
-  h+=rfHtml();
-  if(xr.some(t=>String(t).trim()))h+=`<p class="hint" style="margin-top:14px"><b>Rules typed before the form</b></p><ol class="rules xr">${xr.map((t,i)=>String(t).trim()?`<li class="sr"><span class="srt">${esc(String(t).trim())}</span><span class="srb"><button type="button" class="btn sm" data-xdel="${i}">Remove</button></span>${rst(String(t).trim())}</li>`:'').join('')}</ol>`;
+    <td><button type="button" class="btn" data-pdel="${i}" title="Removes this truck size rule">Remove</button></td></tr>`).join('')||'<tr><td colspan="4">No truck size rules. Add one with + Add truck size rule below.</td></tr>'}</tbody></table></div>
+    <p class="bar" style="margin:6px 0 0"><button class="btn" type="button" id="padd" title="Adds a rule: a group needs at least this many straight trucks with enough pallets">+ Add truck size rule</button></p></div>`;
+  // 3 standing rules, at the bottom
+  h+=`<div class="plsec std" id="s-std"><h3 class="psub"><span class="pn">3</span>Standing rules<small>${onStd.length} on${gone.length?' · '+gone.length+' switched off':''}</small></h3>
+    <p class="hint">The rules that come with the planner and apply to every schedule. <span class="bi">Built in</span> rules are how the planner works and cannot be switched off. <b>Switch off</b> stops a rule for new schedules; switched-off rules are listed at the end, where you can switch them back on. <b>Change numbers</b> takes you to the setting a rule uses.</p>`;
+  let n=0;const catOf=r=>r.id.split(':')[0];
+  for(const [cat,ids] of STD_CAT){const L=onStd.filter(r=>ids.includes(catOf(r)));if(!L.length)continue;
+    h+=`<h4 class="stdcat">${cat}</h4><ol class="rules std" start="${n+1}">${L.map(row).join('')}</ol>`;n+=L.length}
+  const other=onStd.filter(r=>!STD_CAT.some(([,ids])=>ids.includes(catOf(r))));
+  if(other.length)h+=`<h4 class="stdcat">Added with Claude earlier</h4><ol class="rules std" start="${n+1}">${other.map(row).join('')}</ol>`;
+  if(gone.length)h+=`<h4 class="stdcat">Switched off (not used in new schedules)</h4><ul class="rules gone">${gone.map(r=>`<li><span class="srt"><s>${plainT(r.html).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</s><br><small>Instead: ${esc(r.off||'switched off')}.</small></span><span class="srb"><button type="button" class="btn sm" data-srest="${esc(r.id)}" title="Switches this standing rule back on for new schedules">Switch on</button></span></li>`).join('')}</ul>`;
+  h+='</div></section>';
   return h;
+}
+/* ---------- rules in words (Settings, Planner, Your rules) ----------
+   The box reads each line with the planner's reader (src/planner.js, readRule) and shows what it understood before
+   anything is saved. Add rule saves the lines it understood; lines it could not read stay in the box. */
+function rwLines(){
+  const X=PX(),fr=Array.isArray((S.cfg||{}).frules)?S.cfg.frules:[],have=new Set(fr.map(x=>JSON.stringify(X.cleanRule(x))));
+  return X.readRules(S.rw||'').map(l=>{if(l.err)return l;const fresh=l.rules.map((r,i)=>({r,t:l.texts[i]})).filter(o=>!have.has(JSON.stringify(o.r)));return {...l,fresh,dup:!fresh.length}});
+}
+function rwPrevHtml(L){
+  if(!L.length)return '<li class="hint">What the planner understood shows here, before anything is saved.</li>';
+  return L.map(l=>l.err?`<li class="no"><b>“${esc(l.line)}”</b> ${esc(l.err)}</li>`:l.dup?`<li class="dup">Already in your rules: ${esc(l.texts.join(' · '))}</li>`:`<li class="ok">${esc(l.fresh.map(o=>o.t).join(' · '))}</li>`).join('');
+}
+function rwCount(L){const n=L.reduce((a,l)=>a+(l.fresh?l.fresh.length:0),0);return {n,lab:n>1?`Add ${n} rules`:'Add rule'}}
+function rwExamples(){
+  const X=PX(),act=S.people.filter(p=>p.active!==false&&p.kind!=='dispatcher'&&p.name);
+  const firsts=[...new Set(act.map(p=>String(p.name).trim().split(/\s+/)[0]))].filter(f=>!X.readRule(f+' never works Fridays').err);
+  const a=firsts[0]||'Sam',b=firsts[1]||a;
+  const tr=S.units.find(u=>u.type==='T'&&u.active!==false&&String(u.unit)!=='OWN');
+  const ag=agList().find(x=>S.people.some(p=>String(p.agency||'').toUpperCase()===x.toUpperCase()))||'MLD';
+  return [`${a} never works Fridays`,`${b} only works Monday to Thursday`,'Night drivers work at most 3 days in a row',`${ag} drivers never work in Provincial`,
+    `${a} always starts at 7 AM`,tr?`${b} always drives truck ${tr.unit}`:'',`${a} never works in Kelfield DSD`,`${b} works at most 4 days a week`,
+    'Kelfield DSD needs at least 10 DZ drivers on Mondays','Zenway Night AZ takes at most 3 AZ drivers on weekends','Kelfield Fortinos starts between 6 AM and 3 PM',
+    '1 dispatcher on the Zenway night desk'].filter(Boolean);
+}
+function rwHtml(){
+  const L=rwLines(),b=rwCount(L),ex=rwExamples();
+  return `<div class="rwbox"><label for="rwin" class="rfl">Type a rule in words</label>
+    <textarea id="rwin" class="rw" rows="2" placeholder="For example: ${esc(ex[0])}. One rule per line." aria-describedby="rwprev">${esc(S.rw||'')}</textarea>
+    <ul class="rwprev" id="rwprev" aria-live="polite">${rwPrevHtml(L)}</ul>
+    <div class="rfrow"><span class="hint">Enter adds the rule. Shift+Enter starts a new line, to add several rules at once.</span><button type="button" class="btn p" id="rwadd" ${b.n?'':'disabled'} title="Adds the lines with a tick to your rules. Lines the planner could not read stay in the box.">${b.lab}</button></div>
+    <details class="rwex" ${S.rwExOpen?'open':''}><summary title="Shows rules the planner understands. Click one to put it in the box.">Examples the planner understands</summary><ul>${ex.map(e=>`<li><button type="button" class="lnk" data-rwex="${esc(e)}" title="Puts this example in the box, ready to change">${esc(e)}</button></li>`).join('')}</ul></details></div>`;
+}
+async function rwAdd(){
+  const L=rwLines(),seen=new Set();
+  const add=L.flatMap(l=>l.fresh||[]).filter(o=>{const k=JSON.stringify(o.r);if(seen.has(k))return false;seen.add(k);return true});
+  if(!add.length){toast(L.some(l=>l.err)?'Nothing to add yet: the lines in red need changing first.':'Nothing new to add.');return}
+  const a=Array.isArray((S.cfg||{}).frules)?S.cfg.frules.slice():[],id=Date.now().toString(36);
+  add.forEach((o,i)=>a.push({id:'f'+id+i,...o.r}));
+  S.rw=L.filter(l=>l.err).map(l=>l.line).join('\n');
+  const el=document.activeElement;if(el&&el.blur)el.blur();
+  S.dirty=false;
+  await saveCfg({frules:a},add.length===1?'Rule added: '+add[0].t:add.length+' rules added');
 }
 async function saveCfg(fields,msg){
   if(!canEdit()){toast(S.canWrite?'Still loading. Try again in a moment.':'You can view this schedule but not change it.');S.dirty=false;render();return}
@@ -3243,6 +3578,8 @@ async function saveCfg(fields,msg){
 $('v-settings').addEventListener('click',e=>{
   if(e.target.closest('#plancreate'))return openCreate();
   // added rules (form): add and remove
+  if(e.target.closest('#rwadd'))return rwAdd();
+  const rx=e.target.closest('[data-rwex]');if(rx){S.rw=rx.dataset.rwex;S.dirty=false;render();setTimeout(()=>{const t=$('rwin');if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}},30);return}
   if(e.target.closest('#rfadd')){const c=rfRule(rfState());if(c.err)return toast(c.err);const a=Array.isArray((S.cfg||{}).frules)?S.cfg.frules.slice():[];a.push({id:'f'+Date.now().toString(36),...c.rule});S.rf={...rfDef(),type:S.rf.type};return saveCfg({frules:a},'Rule added: '+c.text)}
   const fd=e.target.closest('[data-frdel]');if(fd){const a=Array.isArray((S.cfg||{}).frules)?S.cfg.frules.slice():[],i=Number(fd.dataset.frdel),t=a[i]&&PX().ruleText(a[i]);if(!a[i]||!confirm('Remove this rule?\n\n'+(t||'(a rule the planner skips)')))return;a.splice(i,1);return saveCfg({frules:a},'Rule removed')}
   // standing rules: edit, delete, restore
@@ -3259,11 +3596,11 @@ $('v-settings').addEventListener('click',e=>{
     return saveCfg({stdEdit:m},m[r.id]?'Saved. Press Integrate rules into planner to use the new wording.':'No change')}
   const su=e.target.closest('[data-sundo]');if(su){const m={...ed};delete m[su.dataset.sundo];return saveCfg({stdEdit:m},'Back to the original rule')}
   const sd=e.target.closest('[data-sdel]');if(sd){const r=SRm[sd.dataset.sdel];if(!r)return;
-    if(r.kind==='truck'){const a=pRulesOf(),x=a[r.i];if(!x||!confirm('Delete the standing rule: '+prLab(x)+'?'))return;a.splice(r.i,1);return saveCfg({prules:a},'Truck size rule deleted')}
+    if(r.kind==='truck'){const a=pRulesOf(),x=a[r.i];if(!x||!confirm('Remove the truck size rule: '+prLab(x)+'?'))return;a.splice(r.i,1);return saveCfg({prules:a},'Truck size rule removed')}
     if(r.kind==='added'){const a=xRulesOf();if(!confirm('Delete this added rule? '+a[r.i]))return;a.splice(r.i,1);return saveCfg({xrules:a},'Rule deleted')}
-    if(!confirm('Delete this standing rule?\n\n'+plainT(r.html)+'\n\nFor new schedules: '+r.off+'. You can restore it later.'))return;
-    return saveCfg({stdOff:[...new Set(off.concat(r.id))]},'Standing rule deleted')}
-  const sr=e.target.closest('[data-srest]');if(sr)return saveCfg({stdOff:off.filter(x=>x!==sr.dataset.srest)},'Standing rule restored');
+    if(!confirm('Switch off this standing rule?\n\n'+plainT(r.html)+'\n\nFor new schedules: '+r.off+'. You can switch it back on at the end of the standing rules.'))return;
+    return saveCfg({stdOff:[...new Set(off.concat(r.id))]},'Standing rule switched off')}
+  const sr=e.target.closest('[data-srest]');if(sr)return saveCfg({stdOff:off.filter(x=>x!==sr.dataset.srest)},'Standing rule switched back on');
   if(e.target.closest('#padd')){const a=pRulesOf();a.push({id:'pr'+Date.now().toString(36),g:'ZMD',n:1,min:12});return saveCfg({prules:a},'Truck size rule added')}
   const pd=e.target.closest('[data-pdel]');if(pd){const a=pRulesOf(),x=a[Number(pd.dataset.pdel)];if(!x||!confirm('Remove the rule: '+prLab(x)+'?'))return;a.splice(Number(pd.dataset.pdel),1);return saveCfg({prules:a},'Truck size rule removed')}
   if(e.target.closest('#xadd')){const a=xRulesOf();a.push('');return saveCfg({xrules:a},'Rule added. Type it in the box.')}
@@ -3372,7 +3709,7 @@ function draw(){
   for(const v of VIEWS)$('v-'+v).hidden=v!==S.view;
   if(S.view==='week')renderWeek();else if(S.view==='view')renderDay();
   else{const a=document.activeElement;
-    if(a&&a.matches&&a.matches('select.rs,input.offc,select.ss,.rn,.pr,.xr,.rf')&&$('v-'+S.view).contains(a))S.dirty=true;
+    if(a&&a.matches&&a.matches('select.rs,input.offc,select.ss,.rn,.pr,.xr,.rf,.rw')&&$('v-'+S.view).contains(a))S.dirty=true;
     else{S.dirty=false;if(S.view==='roster')renderRoster();else if(S.view==='units')renderUnits();else renderSettings()}}
   updUndo();
   {let lb='';try{lb=localStorage.getItem('nrv-last-backup')||''}catch(e){}
@@ -3607,8 +3944,8 @@ for(const ev of ['scroll','mousedown','dragstart','keydown'])addEventListener(ev
 // keeps it; the rest get one from the list below, or from their screen-reader label.
 const TIPS_ID={prev:'Go to the previous week',next:'Go to the next week',now:'Go back to this week',undo:'Takes back the last change made on this computer',
   keyb:'Shows or hides what the colours mean',agadd:'Adds a new agency',radd:'Adds a new special run: one driver in a group on the days you tick, at a set start time',
-  plancreate:'Turns the Roster into a schedule for a date range',xadd:'Adds a rule written in your own words',padd:'Adds a rule for how many big straight trucks a group needs',
-  xint:'Turns the written rules into rules the planner follows',sreset:'Puts every setting back to its default',thm:'Switches between light and dark'};
+  plancreate:'Opens the Create schedule window: pick the weeks and the planner fills them in',xadd:'Adds a rule written in your own words',padd:'Adds a rule for how many big straight trucks a group needs',
+  xint:'Turns the written rules into rules the planner follows',sreset:'Puts these settings back to their defaults. Your own planner rules stay.',thm:'Switches between light and dark'};
 const TIPS_V={'View Schedule':"Each day's drivers, trucks and dispatchers",'Week At A Glance':'The whole week: who works which day, and drivers placed against drivers needed',
   'Roster':"Everyone's licence, regular days, start time, depot and truck",'Units':'Every truck: type, where it parks, pallets, in service or not','Settings':'Drivers needed, start times, special runs, dispatch desks and planner rules'};
 function tipOf(b){
@@ -3628,8 +3965,11 @@ function tipOf(b){
   if(ds.k!==undefined&&ds.p!==undefined)return 'Change this day: work, off, sick or vacation';
   if(ds.p!==undefined&&ds.d!==undefined)return "Opens this driver's day";
   if(ds.rdel)return 'Removes this special run';
-  if(ds.sedit)return 'Changes the wording of this rule';
-  if(ds.sdel)return 'Switches this rule off';
+  if(ds.sedit)return 'Goes to the numbers this rule uses';
+  if(ds.sdel)return 'Switches this standing rule off for new schedules';
+  if(ds.srest)return 'Switches this standing rule back on';
+  if(ds.frdel)return 'Removes this rule from the planner';
+  if(ds.rwex)return 'Puts this example in the box';
   if(ds.pdel)return 'Removes this truck size rule';
   if(ds.x==='close')return t==='Cancel'?'Closes without saving':'Closes this window';
   if(b.tagName==='SUMMARY')return 'Shows or hides the list';
