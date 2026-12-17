@@ -527,6 +527,9 @@ table.grid{border-collapse:separate;border-spacing:3px;width:100%;min-width:1010
 .dcol li .x{grid-column:2/4;font-size:12px;color:var(--mut)}
 .dcol li .runn{display:block;font-size:12px;font-weight:700;color:var(--run);white-space:normal}
 .dcol li .wdn{display:block;font-size:12px;font-weight:600;color:var(--mut);white-space:nowrap}
+.lw{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid var(--line);border-radius:5px;font-size:11px;font-weight:700;color:var(--mut);line-height:1.4;vertical-align:1px}
+.ovd .lw{color:var(--mut)}
+.grid .c[draggable=true]{cursor:grab}.grid .c.dragging{opacity:.4}.grid .c.dropok{outline:2.5px dashed var(--acc);outline-offset:-3px}
 .dcol li .ovd{display:block;font-size:12px;font-weight:800;color:var(--bad);white-space:nowrap;cursor:help}
 .runo{margin:4px 10px;padding:6px 10px;border:1px dashed var(--run);border-radius:6px;font-size:13px;color:var(--run);background:var(--runb)}
 button.runo{display:block;width:calc(100% - 20px);text-align:left;font-weight:700;cursor:pointer}
@@ -994,12 +997,6 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
   .planbox{padding:12px}
   ol.std li.sr,ol.fr li.sr,ol.xr li.sr,ul.gone li{padding:8px 0 10px;border-bottom:1px solid var(--line)}
   .srt{min-width:0;flex-basis:100%}
-  /* View Schedule, the day table under Message: its two columns of groups become one */
-  #schb{padding:4px}
-  #schb>table,#schb>table>tbody,#schb>table>tbody>tr,#schb>table>tbody>tr>td{display:block;width:auto !important}
-  #schb>table>colgroup{display:none}
-  #schb>table>tbody>tr>td:empty,#schb>table>tbody>tr>td[width="16"]{display:none}
-  #schb>table>tbody>tr>td+td{margin-top:10px}
 }
 /* the narrowest phones (320–370px): a little more room for the seven days in Week At A Glance */
 @media (max-width:370px){
@@ -2284,7 +2281,7 @@ function renderAgencies(d){
   const sched=`<div class="ag agsch"><div class="agt"><b>SCHEDULE</b><small>Day table · ${esc(DAYF[d])}</small><button type="button" class="btn sm" id="pdfday" title="Saves this Day table as a PDF on one letter page, ready to print, and copies a picture of it to paste with Ctrl+V"><svg class="pdfi" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#fff" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 2v5h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><rect x="2" y="11" width="16" height="8" rx="1.5" fill="#d93025"/><text x="10" y="17.3" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="6.2" font-weight="700" fill="#fff">PDF</text></svg><span>Print PDF</span></button>${sto.length?`<a class="btn sm p" data-schmail="1" href="${esc(agOwa(sto,subj,''))}" target="_blank" rel="noopener" title="${esc('Copies the Day table and opens a new message in Outlook to '+sto.join(', ')+'. Paste the table with Ctrl+V, check it and press Send.')}">Email</a>`:`<button type="button" class="btn sm p" data-agmail="${SCH}">Email</button>`}</div>`
     +`<div class="ags"><div class="agl"><b>To</b><button type="button" class="lnk" data-agmail="${SCH}">Edit emails</button><span class="sp"></span>${sto.length?`<button type="button" class="btn sm" data-agcp="to" data-ag="${SCH}" aria-label="Copy SCHEDULE email addresses">Copy</button>`:''}</div><div class="agv">${sto.length?esc(sto.join('; ')):'<em>No emails yet</em>'}</div></div>`
     +`<div class="ags"><div class="agl"><b>Subject</b><span class="sp"></span><button type="button" class="btn sm" data-agcp="subj" data-ag="${SCH}" aria-label="Copy SCHEDULE subject">Copy</button></div><div class="agv">${esc(subj)}</div></div>`
-    +`<div class="ags"><div class="agl"><b>Message</b><span class="sp"></span><button type="button" class="btn sm" data-schcopy="1" aria-label="Copy the Day table">Copy</button></div><div class="schb" id="schb">${dt.html}</div></div></div>`;
+    +`<div class="ags"><div class="agl"><b>Message</b><span class="sp"></span><button type="button" class="btn sm" data-schcopy="1" aria-label="Copy the Day table">Copy</button></div><div class="schb" id="schb" data-k="${esc(dt.text)}">${dt.html}</div></div></div>`;
   h+=`<div class="agc">${cards.map(({ag,x})=>{const to=agMailOf(ag);
     return `<div class="ag"><div class="agt"><b>${esc(ag)}</b><small>${x.n} driver${x.n===1?'':'s'}${x.nd?` · ${x.nd} dispatch`:''}</small>${to.length?`<a class="btn sm p" href="${esc(agOwa(to,subj,x.txt))}" target="_blank" rel="noopener" title="${esc('Opens a new message in Outlook to '+to.join(', ')+'. Check it and press Send.')}">Email</a>`:`<button type="button" class="btn sm p" data-agmail="${esc(ag)}">Email</button>`}</div>`
       +`<div class="ags"><div class="agl"><b>To</b><button type="button" class="lnk" data-agmail="${esc(ag)}">Edit emails</button><span class="sp"></span>${to.length?`<button type="button" class="btn sm" data-agcp="to" data-ag="${esc(ag)}" aria-label="${esc('Copy '+ag+' email addresses')}">Copy</button>`:''}</div><div class="agv">${to.length?esc(to.join('; ')):'<em>No emails yet</em>'}</div></div>`
@@ -2629,7 +2626,7 @@ function cellHtml(r,c){
   if(c.st==='W'&&c.run)s+=`<span class="tg run">★ ${esc(c.run.note||'Special run')}</span>`;
   if(c.note)s+=`<span class="ntx">${esc(c.note)}</span>`;
   const lab=`${r.p.name}, ${DAYF[c.d]}: ${c.st==='W'?fmtT(c.t)+(c.u?' unit '+c.u:''):STN[c.st]}`;
-  return `<td><button type="button" class="${cls.join(' ')}" data-k="c${esc(r.p.id)}_${c.d}" data-p="${esc(r.p.id)}" data-d="${c.d}" aria-label="${esc(lab)}">${s}</button></td>`;
+  return `<td><button type="button" class="${cls.join(' ')}"${c.st==='W'?' draggable="true"':''} data-k="c${esc(r.p.id)}_${c.d}" data-p="${esc(r.p.id)}" data-d="${c.d}" aria-label="${esc(lab)}">${s}</button></td>`;
 }
 function nameCell(r){
   const p=r.p,isD=p.kind==='dispatcher';
@@ -2688,8 +2685,15 @@ function dayData(d){
 }
 // a dispatcher who drives shows the class of the truck he is on, or his licence (AZ, DZ or AZ/DZ)
 const clsOf=(r,c)=>c.type==='T'?'AZ':c.type==='S'?'DZ':(c=>c==='BOTH'?'AZ/DZ':c||'')(effCls(r.p));
+// last week's days worked for each person (user asked, Dec 2026): View Schedule shows "LW n" beside this week's days.
+// The planner is run for the week before, the same way that week shows when you go back to it.
+function lwDays(){
+  const cur=S.week;S.week=ymd(addD(parse(cur),-7));
+  try{const m={};for(const r of plan().all)m[r.p.id]=r.worked;return m}catch(e){console.warn('LW',e);return {}}finally{S.week=cur}
+}
 function renderDay(){
-  const P=S.P,d=S.day;
+  const P=S.P,d=S.day,LW=lwDays();
+  const lwTag=r=>has(LW[r.p.id])?`<span class="lw" title="${esc(`${r.p.name} worked ${LW[r.p.id]} day${LW[r.p.id]===1?'':'s'} last week`)}">LW ${LW[r.p.id]}</span>`:'';
   $('dchips').innerHTML=DAYS.map((n,i)=>`<button type="button" data-day="${i}" aria-pressed="${i===d}" title="${P.cov[i].iss?P.cov[i].iss+' to fix':'Nothing to fix'}">${n}<small>${dlab(i)}</small><i class="ddot ${P.cov[i].iss?'bad':'ok'}" aria-label="${P.cov[i].iss?P.cov[i].iss+' to fix':'nothing to fix'}">${P.cov[i].iss||''}</i></button>`).join('');
   if(!P.all.length){$('board').innerHTML=`<div class="empty"><p>${S.ready.p||S.local?'No one on the roster yet.':'Loading the schedule…'}</p></div>`;return}
   const {cols,disp,away}=dayData(d),x=P.cov[d],Wn=P.win;
@@ -2711,7 +2715,7 @@ function renderDay(){
     return `<select class="usel${c.type==='T'?' T':''}${c.clash||c.nounit||c.rsvW?' bad':''}" data-us="1" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc('Unit for '+r.p.name+' on '+DAYF[d])}"><option value="" ${cur?'':'selected'}>${cur?'Auto':'No unit'}</option>${extra}${ty.map(og).join('')}${cur&&P.units.some(u=>String(u.unit)===cur)?`<optgroup label="Truck problem"><option value="__oos">Move ${esc(cur)} to Out of Service</option></optgroup>`:''}</select>`;
   };
   const li=({r,c})=>`<li class="s-${shOf(c.t)}${c.o?' ed':''}${c.clash||c.nounit||c.rsvW?' bad':''}" draggable="true" tabindex="0" data-k="b${esc(r.p.id)}" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc(`${r.p.name}, ${fmtR(c.t)}, truck ${c.u||'none'} at ${DEPN[c.dep]||c.dep}. Drag to move, or press Enter to edit.`)}">`
-      +`<span class="t">${fmtT(c.t)}<small>to ${fmtT(c.t+12)}</small></span><span class="n">${esc(r.p.name)}<small>${esc(clsOf(r,c))}</small>${c.run?`<button type="button" class="runn" data-runpick="${esc(c.run.id)}" data-d="${d}" title="Pick who does this run">★ ${esc(c.run.note||'Special run')}</button>`:''}${r.worked>r.days?`<b class="ovd" title="${esc(`${r.p.name} is booked ${r.worked} days this week; their regular week is ${r.days}`)}">⚠ ${r.worked}/${r.days} days</b>`:`<span class="wdn" title="${esc(`${r.p.name} works ${r.worked} of a usual ${r.days} days this week`)}">${r.worked} day${r.worked===1?'':'s'}</span>`}</span><span class="uc">${uDrop(r,c)}<span class="ut">Truck at ${dtag(c.dep)}</span></span>`
+      +`<span class="t">${fmtT(c.t)}<small>to ${fmtT(c.t+12)}</small></span><span class="n">${esc(r.p.name)}<small>${esc(clsOf(r,c))}</small>${c.run?`<button type="button" class="runn" data-runpick="${esc(c.run.id)}" data-d="${d}" title="Pick who does this run">★ ${esc(c.run.note||'Special run')}</button>`:''}${r.worked>r.days?`<b class="ovd" title="${esc(`${r.p.name} is booked ${r.worked} days this week; their regular week is ${r.days}`)}">⚠ ${r.worked}/${r.days} days ${lwTag(r)}</b>`:`<span class="wdn" title="${esc(`${r.p.name} works ${r.worked} of a usual ${r.days} days this week`)}">${r.worked} day${r.worked===1?'':'s'} ${lwTag(r)}</span>`}</span><span class="uc">${uDrop(r,c)}<span class="ut">Truck at ${dtag(c.dep)}</span></span>`
       +(c.clash?`<b class="dbl">⚠ Unit ${esc(c.u)} double booked within 12 h: ${esc((c.clashW||[]).join(', '))}</b>`:'')
       +(c.rsvW?`<b class="dbl">⚠ ${esc(c.rsvW)}</b>`:'')
       +`<span class="x">${[c.viaBackup?'Backup truck':'',c.cover&&P.R[c.cover]?'Covering '+esc(P.R[c.cover].p.name):'',r.p.kind==='dispatcher'?'Dispatcher driving':'',c.note?esc(c.note):''].filter(Boolean).join(' · ')}</span><button type="button" class="rm" data-rm="1" data-p="${esc(r.p.id)}" data-d="${d}" title="${esc('Take '+r.p.name+' off '+DAYF[d])}" aria-label="${esc('Take '+r.p.name+' off '+DAYF[d])}">×</button></li>`;
@@ -2836,64 +2840,101 @@ function depCnt(dep,cols,d){
   const L=GRPS.filter(g=>g.dep===dep).flatMap(g=>cols[g.k]||[]),n=L.length,t=new Set(L.filter(x=>x.c.u).map(x=>String(x.c.u))).size;
   return `${n} driver${n===1?'':'s'} · ${t} truck${t===1?'':'s'}`;
 }
+// Day table = the Print PDF day page, in HTML (user asked, Dec 17 2026: the SCHEDULE card shows the schedule in the
+// same format and size as the PDF, because it is pasted into Outlook and printed). Every size is the PDF's own, in
+// points: 564pt wide (a letter page less the PDF's 24pt margins), two 276pt columns 12pt apart, and type and row
+// padding scaled by s and pv, the numbers fitScale picks so the day fills one page. Inline styles only: that is what
+// Outlook keeps when pasted.
+const DFIT=new Map();// the day's plain text -> [s, pv] from fitScale
 function dayTableHtml(d){
-  // laid out like the printed day page: date bar, Zenway and Provincial on the left, Kelfield on the right, dispatch bar
-  const P=S.P,{cols,disp}=dayData(d),rgb=a=>`rgb(${a.join(',')})`,F='font-family:Arial,Helvetica,sans-serif;';
+  const a=dayTableAt(d,1,1),f=DFIT.get(a.text);
+  if(f)return f[0]===1&&f[1]===1?a:dayTableAt(d,f[0],f[1]);
+  if(!DFIT.has(a.text)){
+    if(DFIT.size>300)DFIT.clear();
+    DFIT.set(a.text,null);const wk=S.week;
+    getPdf().then(J=>{
+      if(S.week!==wk||dayTableAt(d,1,1).text!==a.text){DFIT.delete(a.text);return}
+      DFIT.set(a.text,fitScale(J,d));
+      const b=$('schb');if(b&&S.day===d&&b.dataset.k===a.text)b.innerHTML=dayTableHtml(d).html;
+    }).catch(()=>DFIT.set(a.text,[1,1]));
+  }
+  return a;
+}
+let _dtc;
+function dayTableAt(d,s,pv){
+  const P=S.P,{cols,disp}=dayData(d),rgb=a=>`rgb(${a.join(',')})`,F='font-family:Helvetica,Arial,sans-serif;';
+  const n2=v=>Math.round(v*100)/100,pt=v=>n2(v)+'pt',px=v=>Math.round(v*4/3);
+  const fs=v=>n2(Math.max(5.5,v*s));
   const date=addD(parse(S.week),d).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
   const grpLab=g=>{const cl=CLS2.filter(c=>P.seats[g.k][c][d]>0).join('/');if(g.dep==='ZEN')return g.n;if(g.n===DEPN[g.dep])return cl?cl+' drivers':'Drivers';return g.n+(cl?'  ·  '+cl:'')};
-  // sized for a letter page (8.5 x 11 in): 680 px wide fits inside Outlook's print margins, small even rows so a
-  // full day stays on one page, fixed column widths so the left and right tables line up
-  const GL='#d5dae0',cell='border:1px solid '+GL+';padding:2px 6px;'+F+'font-size:9.5pt;line-height:1.25;color:'+rgb(INK)+';';
+  const W=564,cw=276,gp=12,STW=Math.min(58,46*s+8),TKW=Math.min(64,52*s+8),NMW=cw-STW-TKW-12,vp=3*s*pv;
+  const GL='rgb(205,210,216)',lw='border:0.5pt solid '+GL+';';
+  const pad=(t,r,b,l)=>`padding:${pt(t-.4)} ${pt(r)} ${pt(b-.4)} ${pt(l)};`;
+  const lh=f=>`font-size:${f}pt;line-height:${pt(f*1.15)};`;
+  // a square letter tag (K, Z, P) for where a truck parks, as the PDF draws it
+  const tag=(dep,ml)=>{const b=11*s+2,mv=-(b-fs(10)*1.15)/2-1;return `<span style="display:inline-block;margin:${pt(mv)} 0 ${pt(mv)} ${pt(ml||0)};width:${pt(b)};height:${pt(b)};line-height:${pt(b)};background:${rgb(RGB[dep])};color:#ffffff;font-weight:bold;font-size:${fs(8.5)}pt;text-align:center;vertical-align:middle">${LET[dep]}</span>`};
+  // a driver name stays on one line: smaller type for a long name (same rule as the PDF)
+  const ctx=_dtc||(_dtc=document.createElement('canvas').getContext('2d'));
+  const nameF=nm=>{let f=fs(10);ctx.font='100px Helvetica, Arial, sans-serif';const w=ctx.measureText(nm).width/100;while(f>5.5&&w*f>NMW)f-=.25;return n2(f)};
+  const tbl=(C,inner)=>`<table cellspacing="0" cellpadding="0" width="${px(cw)}" style="border-collapse:collapse;width:${pt(cw)};table-layout:fixed;border:1.2pt solid ${C};page-break-inside:avoid">${inner}</table>`;
+  const band=(bg,left,right)=>`<table cellspacing="0" cellpadding="0" width="100%" style="border-collapse:collapse;width:100%"><tr><td style="${F}color:#ffffff;padding:0;white-space:nowrap;font-weight:bold;${lh(fs(13))}">${left}</td>${right?`<td align="right" style="${F}color:#ffffff;padding:0 ${pt(2)} 0 0;text-align:right;white-space:nowrap;font-weight:bold;font-size:${fs(11)}pt;line-height:${pt(fs(13)*1.15)}">${right}</td>`:''}</tr></table>`;
   const plain=[date,''];
   const depTable=dep=>{
     const gs=GRPS.filter(g=>g.dep===dep&&((cols[g.k]||[]).length||P.need[g.k][d]));if(!gs.length)return '';
-    // driver counts on the right of the depot band and each group row
-    const C=rgb(RGB[dep]),dn=gs.reduce((a,g)=>a+(cols[g.k]||[]).length,0);plain.push(DEPN[dep].toUpperCase()+'  ('+depCnt(dep,cols,d)+')');
-    let t=`<table cellspacing="0" cellpadding="0" width="100%" style="border-collapse:collapse;width:100%;table-layout:fixed;border:1.5px solid ${C};page-break-inside:avoid">`
-      // Outlook ignores <col> and takes column widths from the cells, so every cell carries its width and the
-      // driver name never wraps (58 + 204 + 70 = 332)
-      +`<col width="58" style="width:58px"><col width="204" style="width:204px"><col width="70" style="width:70px">`
-      // depot band: name on the left, "N drivers · N trucks" on the right, in a table of its own so the counts get room
-      +`<tr><td colspan="3" width="332" style="background:${C};border:1px solid ${C};padding:0"><table cellspacing="0" cellpadding="0" width="100%" style="border-collapse:collapse;width:100%"><tr><td style="color:#ffffff;${F}font-size:12pt;font-weight:bold;padding:4px 7px;white-space:nowrap">${esc(DEPN[dep])}</td><td align="right" style="color:#ffffff;${F}font-size:9pt;font-weight:bold;padding:4px 7px;text-align:right;white-space:nowrap">${depCnt(dep,cols,d)}</td></tr></table></td></tr>`
-      +`<tr>${['Start','Driver','Truck'].map((x,i)=>`<td width="${[58,204,70][i]}" style="background:#f1f3f6;color:${rgb(MUT)};${F}font-size:7.5pt;font-weight:bold;text-transform:uppercase;letter-spacing:.4px;padding:2px 6px;border:1px solid ${GL};${i===2?'text-align:right':''}">${x}</td>`).join('')}</tr>`;
+    const C=rgb(RGB[dep]);plain.push(DEPN[dep].toUpperCase()+'  ('+depCnt(dep,cols,d)+')');
+    let t=`<col width="${px(STW)}" style="width:${pt(STW)}"><col style=""><col width="${px(TKW)}" style="width:${pt(TKW)}">`
+      +`<tr><td colspan="3" style="background:${C};${lw}${pad(5*s*pv,6,5*s*pv,6)}">${band(C,esc(DEPN[dep]),depCnt(dep,cols,d))}</td></tr>`
+      +`<tr>${['Start','Driver','Truck'].map((x,i)=>`<td style="background:rgb(241,243,246);color:${rgb(MUT)};${F}${lh(fs(8.5))}font-weight:bold;${lw}${pad(vp,4,vp,5)}${i===2?'text-align:right;':''}">${x}</td>`).join('')}</tr>`;
     for(const g of gs){
       const L=cols[g.k]||[];
-      t+=`<tr><td colspan="2" width="262" style="background:${rgb(DTN[dep])};color:${C};${F}font-size:9.5pt;font-weight:bold;padding:3px 6px;border:1px solid ${GL};border-right:0">${esc(grpLab(g))}</td><td width="70" style="background:${rgb(DTN[dep])};color:${C};${F}font-size:9.5pt;font-weight:bold;padding:3px 6px;border:1px solid ${GL};border-left:0;text-align:right">${L.length}</td></tr>`;
+      t+=`<tr><td colspan="3" style="background:${rgb(DTN[dep])};${lw}${pad(vp,4,vp,5)}"><table cellspacing="0" cellpadding="0" width="100%" style="border-collapse:collapse;width:100%"><tr><td style="${F}color:${C};font-weight:bold;${lh(fs(9.5))}padding:0">${esc(grpLab(g)).replace(/  /g,' &nbsp;')}</td><td align="right" style="${F}color:${C};font-weight:bold;${lh(fs(9.5))}padding:0 ${pt(2)} 0 0;text-align:right">${L.length}</td></tr></table></td></tr>`;
       plain.push(grpLab(g)+'  ('+L.length+')');
-      if(!L.length)t+=`<tr><td colspan="3" style="${cell}background:${rgb(DTB[dep])};color:${rgb(RED)};font-weight:bold">Nobody placed</td></tr>`;
+      if(!L.length)t+=`<tr><td colspan="3" style="background:${rgb(DTB[dep])};color:${rgb(RED)};${F}${lh(fs(10))}font-weight:bold;${lw}${pad(vp,4,vp,5)}">Nobody placed</td></tr>`;
       for(const {r,c} of L){
         const run=c.run?(c.run.note||'Special run'):'',bg='background:'+rgb(run?DTR[dep]:DTB[dep])+';',ud=c.u&&P.UM[c.u]?P.UM[c.u].depot:'';
-        const tag=LET[ud]?`&nbsp;<span style="background:${rgb(RGB[ud])};color:#ffffff;font-weight:bold;font-size:7.5pt;padding:0 4px">${LET[ud]}</span>`:'';
-        t+=`<tr><td width="58" style="${cell}${bg}border-left:4px solid ${rgb(SHC[shOf(c.t)]||INK)};white-space:nowrap">${esc(fmtT(c.t))}</td>`
-          +`<td width="204" style="${cell}${bg}white-space:nowrap;overflow:hidden">${esc(r.p.name)}${run?`<br><span style="color:${C};font-weight:bold;font-size:8pt">* ${esc(run)}</span>`:''}</td>`
-          +`<td width="70" style="${cell}${bg}text-align:right;white-space:nowrap;font-weight:bold;${c.u&&!c.clash?'':'color:'+rgb(RED)+';'}">${esc(c.u||'none')}${tag}</td></tr>`;
+        const nf=nameF(r.p.name);
+        t+=`<tr><td style="${bg}${F}${lh(fs(10))}color:${rgb(INK)};${lw}border-left:4pt solid ${rgb(SHC[shOf(c.t)]||INK)};${pad(vp,3,vp,4)}white-space:nowrap;vertical-align:middle">${esc(fmtT(c.t))}</td>`
+          +`<td style="${bg}${F}${lh(nf)}color:${rgb(INK)};${lw}${pad(vp,4,vp,5)}white-space:nowrap;overflow:hidden;vertical-align:middle">${esc(r.p.name)}${run?`<br><span style="color:${C};font-weight:bold;font-size:${fs(9)}pt">* ${esc(run)}</span>`:''}</td>`
+          +`<td style="${bg}${F}${lh(fs(10))}color:${rgb(c.u&&!c.clash?INK:RED)};font-weight:bold;${lw}${pad(vp,4,vp,2)}text-align:right;white-space:nowrap;vertical-align:middle">${esc(c.u||'none')}${LET[ud]?tag(ud,6*s-2):''}</td></tr>`;
         plain.push([fmtT(c.t),r.p.name+(run?' (* '+run+')':''),(c.u||'none')+(LET[ud]?' '+LET[ud]:'')].join('\t'));
       }
     }
     plain.push('');
-    return t+'</table>';
+    return tbl(C,t);
   };
-  const gap='<table cellspacing="0" cellpadding="0" width="100%"><tr><td style="height:10px;font-size:1px;line-height:1px">&nbsp;</td></tr></table>';
-  // spare units under Kelfield: three to a row so the page stays on one letter sheet; out of service in red
+  // spare units under Kelfield, three to a row; out of service in red, night starters in blue
   const spareT=()=>{
     const L=spareUnits(d);plain.push('SPARE UNITS (day shift)  '+(L.map(({u,out,night})=>u.unit+' '+(LET[u.depot]||u.depot||'')+(out?' (out of service)':'')+(night?' (night '+fmtT(night.t)+')':'')).join(', ')||'none'),'');
-    const SG='rgb(120,128,138)',cells=L.map(({u,out,night})=>`<td style="${cell}background:${out?'rgb(253,236,236)':'#ffffff'};white-space:nowrap;font-weight:bold;width:33%">${esc(u.unit)}${LET[u.depot]?`&nbsp;<span style="background:${rgb(RGB[u.depot])};color:#ffffff;font-size:7.5pt;padding:0 4px">${LET[u.depot]}</span>`:''}${out?`<br><span style="color:${rgb(RED)};font-size:8pt">OUT OF SERVICE</span>`:night?`<br><span style="color:rgb(74,79,191);font-size:8pt">NIGHT ${fmtT(night.t).toUpperCase()}</span>`:''}</td>`);
-    let rows='';for(let i=0;i<cells.length;i+=3)rows+=`<tr>${cells.slice(i,i+3).join('')}${'<td style="border:1px solid #d5dae0"></td>'.repeat(Math.max(0,3-cells.slice(i,i+3).length))}</tr>`;
-    return `<table cellspacing="0" cellpadding="0" width="100%" style="border-collapse:collapse;width:100%;table-layout:fixed;border:1.5px solid ${SG};page-break-inside:avoid">`
-      +`<tr><td colspan="3" style="background:${SG};color:#ffffff;${F}font-size:12pt;font-weight:bold;padding:4px 7px;border:1px solid ${SG}">Spare Units <span style="font-size:8.5pt;font-weight:normal">· ${L.filter(x=>!x.out).length} ready${L.some(x=>x.out)?' · '+L.filter(x=>x.out).length+' out':''}</span></td></tr>`
-      +(rows||`<tr><td colspan="3" style="${cell}">Every unit is in use.</td></tr>`)+'</table>';
+    const SG='rgb(120,128,138)',rdy=L.filter(x=>!x.out).length,o=L.length-rdy;
+    const cells=L.map(({u,out,night})=>`<td style="background:${out?'rgb(253,236,236)':'#ffffff'};${F}${lh(fs(10))}color:${rgb(INK)};font-weight:bold;${lw}${pad(vp,4,vp,5)}white-space:nowrap;vertical-align:middle">${esc(u.unit)}${LET[u.depot]?tag(u.depot,5):''}${out?`<br><span style="color:${rgb(RED)};font-weight:normal;font-size:${fs(8)}pt">OUT OF SERVICE</span>`:night?`<br><span style="color:rgb(74,79,191);font-weight:normal;font-size:${fs(8)}pt">NIGHT ${esc(fmtT(night.t).toUpperCase())}</span>`:''}</td>`);
+    let rows='';for(let i=0;i<cells.length;i+=3){const r=cells.slice(i,i+3);while(r.length<3)r.push(`<td style="background:#ffffff;${lw}"></td>`);rows+=`<tr>${r.join('')}</tr>`}
+    return tbl(SG,`<col style="width:33.33%"><col style="width:33.33%"><col style="width:33.34%">`
+      +`<tr><td colspan="3" style="background:${SG};${lw}${pad(5*s*pv,6,5*s*pv,6)}${F}color:#ffffff;white-space:nowrap;${lh(fs(13))}"><span style="font-weight:bold">Spare Units</span><span style="font-size:${fs(9.5)}pt;padding-left:${pt(5)}">· ${rdy} ready${o?' · '+o+' out':''}</span></td></tr>`
+      +(rows||`<tr><td colspan="3" style="${F}${lh(fs(10))}${lw}${pad(vp,4,vp,5)}">Every unit is in use.</td></tr>`));
   };
-  const zt=depTable('ZEN'),pt=depTable('PRO'),kt=depTable('KEL'),st=spareT();
-  const left=[zt,pt].filter(Boolean).join(gap),right=[kt,st].filter(Boolean).join(gap);
-  const desk=DSLOTS.map(sl=>{const L=disp.filter(({c})=>slotOf(c.dep,shOf(c.t))===sl.k).map(({r})=>r.p.name);return [sl.n.replace(' dispatch',''),L.join(', ')||'Nobody']});
-  plain.push('DISPATCH  '+desk.map(([a,b])=>a+': '+b).join('   '));
-  const h=`<table cellspacing="0" cellpadding="0" width="680" style="border-collapse:collapse;width:680px;table-layout:fixed">`
-    +`<col width="332" style="width:332px"><col width="16" style="width:16px"><col width="332" style="width:332px">`
-    +`<tr><td colspan="3" style="background:${rgb(INK)};color:#ffffff;${F}font-size:15pt;font-weight:bold;text-align:center;padding:6px">${esc(date)}</td></tr>`
-    +`<tr><td colspan="3" style="height:10px;font-size:1px;line-height:1px">&nbsp;</td></tr>`
-    +`<tr><td valign="top" width="332" style="vertical-align:top;width:332px">${left}</td><td width="16" style="width:16px;font-size:1px">&nbsp;</td><td valign="top" width="332" style="vertical-align:top;width:332px">${right}</td></tr>`
-    +`<tr><td colspan="3" style="height:10px;font-size:1px;line-height:1px">&nbsp;</td></tr>`
-    +`<tr><td colspan="3" style="background:rgb(236,226,207);color:rgb(74,61,34);${F}font-size:9.5pt;padding:5px 8px;border:1px solid rgb(214,200,170)"><b>Dispatch</b>&nbsp;&nbsp;&nbsp;${desk.map(([a,b])=>`${esc(a)}: <b>${esc(b)}</b>`).join('&nbsp;&nbsp;&nbsp;&nbsp;')}</td></tr></table>`;
+  const zt=depTable('ZEN'),prt=depTable('PRO'),kt=depTable('KEL'),st=spareT();
+  const vgap=h=>`<table cellspacing="0" cellpadding="0" width="100%"><tr><td style="height:${pt(h)};font-size:1px;line-height:1px;padding:0">&nbsp;</td></tr></table>`;
+  const left=[zt,prt].filter(Boolean).join(vgap(10*s)),right=[kt,st].filter(Boolean).join(vgap(10*s));
+  // dispatchers on one line, the parts spread evenly across, as on the PDF
+  const desk=DSLOTS.map(sl=>{const L=disp.filter(({c})=>slotOf(c.dep,shOf(c.t))===sl.k).map(({r})=>r.p.name);return [sl.n.replace(' dispatch','')+':',L.join(', ')||'Nobody',!L.length]});
+  plain.push('DISPATCH  '+desk.map(([a,b])=>a+' '+b).join('   '));
+  // as the PDF: measure each part, use smaller type if they would not fit, and spread them evenly across
+  const segs=[['Dispatch','',false]].concat(desk),ms=(t,b,f)=>{ctx.font=(b?'bold ':'')+'100px Helvetica, Arial, sans-serif';return ctx.measureText(t).width/100*f};
+  const wOf=f=>segs.map(([lab,nm])=>nm?ms(lab+' ',0,f)+ms(nm,1,f):ms(lab,1,f));
+  let bf=fs(10),ws=wOf(bf);const avail=W-20;
+  while(bf>6&&ws.reduce((x,y)=>x+y,0)+18*(segs.length-1)>avail){bf-=.5;ws=wOf(bf)}
+  const sp=(avail-ws.reduce((x,y)=>x+y,0))/(segs.length-1);
+  const bar=`<table cellspacing="0" cellpadding="0" width="100%" style="border-collapse:collapse;width:100%;table-layout:fixed;background:rgb(236,226,207)"><tr><td width="${px(10)}" style="width:${pt(10)};height:${pt(22*s)};padding:0"></td>`
+    +segs.map(([lab,nm,bad],i)=>(i?`<td width="${px(sp)}" style="width:${pt(sp)};padding:0"></td>`:'')+`<td width="${px(ws[i]+1)}" style="width:${pt(ws[i]+1)};${F}font-size:${n2(bf)}pt;color:rgb(74,61,34);white-space:nowrap;padding:0;vertical-align:middle">${nm?`${esc(lab)} <b${bad?` style="color:${rgb(RED)}"`:''}>${esc(nm)}</b>`:`<b>${esc(lab)}</b>`}</td>`).join('')
+    +`<td style="padding:0"></td></tr></table>`;
+  const hh=30*s+8;
+  const h=`<table cellspacing="0" cellpadding="0" width="${px(W)}" style="border-collapse:collapse;width:${pt(W)};table-layout:fixed">`
+    +`<col width="${px(cw)}" style="width:${pt(cw)}"><col width="${px(gp)}" style="width:${pt(gp)}"><col width="${px(cw)}" style="width:${pt(cw)}">`
+    +`<tr><td colspan="3" style="background:${rgb(INK)};color:#ffffff;${F}font-size:${n2(Math.max(13,20*s))}pt;line-height:1;font-weight:bold;text-align:center;vertical-align:middle;height:${pt(hh)};padding:0">${esc(date)}</td></tr>`
+    +`<tr><td colspan="3" style="height:${pt(12*s)};font-size:1px;line-height:1px;padding:0">&nbsp;</td></tr>`
+    +`<tr><td valign="top" style="vertical-align:top;padding:0">${left}</td><td style="font-size:1px;padding:0">&nbsp;</td><td valign="top" style="vertical-align:top;padding:0">${right}</td></tr>`
+    +`<tr><td colspan="3" style="height:${pt(12*s)};font-size:1px;line-height:1px;padding:0">&nbsp;</td></tr>`
+    +`<tr><td colspan="3" style="padding:0">${bar}</td></tr></table>`;
   return {html:h,text:plain.join('\n')};
 }
 function openDayTable(d){
@@ -4126,6 +4167,28 @@ for(const v of ['roster','units']){
     if(f==='days')v=Number(v);else if(f==='start')v=v===''?'':Number(v);else if(f==='az'||f==='active')v=v==='1';
     if(await patch(col,p.id,{[f]:v}))toast(`Saved: ${col==='units'?'unit '+p.unit:p.name}`);else{S.dirty=false;s.blur();render()}
   });
+}
+/* Week At A Glance: drag a working day onto another day in the same row (user asked, Dec 2026). It does what the day
+   editor's "move to another day" does: the old day becomes Off, the new day keeps the start time, group and note. */
+async function moveDay(pid,d,to){
+  const r=S.P.R[pid];if(!r||d===to)return;
+  const c=r.cells[d],tc=r.cells[to];if(!c||!tc||c.st!=='W')return;
+  if(tc.st==='W'){toast(`${r.p.name} already works ${DAYF[to]}.`);return}
+  const o=c.o||{};
+  const moved={week:S.week,pid,d:to,st:'W',t:c.t,u:c.fixedU?c.u:'',dep:o.dep||'',grp:GM[c.grp]?c.grp:'',wf:GM[c.grp]?GM[c.grp].dep:'',role:c.role,note:c.note||'',cover:'',at:stamp()};
+  const unlink=[];if(c.cover&&S.P.R[c.cover]){const so=S.ov[c.cover+'_'+d];if(so&&so.cover===pid)unlink.push({pid:c.cover,d,data:{...so,cover:'',at:stamp()}})}
+  if(await apply([{pid,d,data:{...o,week:S.week,pid,d,st:'O',cover:'',at:stamp()}},{pid,d:to,data:{...(tc.o||{}),...moved}}].concat(unlink)))
+    toast(`${r.p.name} moved from ${DAYF[d]} to ${DAYF[to]}. Press Undo to put it back.`);
+}
+{
+  const g=$('grid');let wd=null;
+  const clr=()=>g.querySelectorAll('.c.dropok,.c.dragging').forEach(x=>x.classList.remove('dropok','dragging'));
+  const ok=b=>b&&wd&&b.dataset.p===wd.pid&&Number(b.dataset.d)!==wd.d&&!b.classList.contains('st-W');
+  g.addEventListener('dragstart',e=>{const b=e.target.closest&&e.target.closest('button.c[draggable=true]');if(!b)return;wd={pid:b.dataset.p,d:Number(b.dataset.d)};b.classList.add('dragging');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',b.dataset.k||'')}catch(err){}});
+  g.addEventListener('dragover',e=>{const b=e.target.closest('button.c');if(!ok(b))return;e.preventDefault();e.dataTransfer.dropEffect='move';g.querySelectorAll('.c.dropok').forEach(x=>{if(x!==b)x.classList.remove('dropok')});b.classList.add('dropok')});
+  g.addEventListener('dragleave',e=>{const b=e.target.closest('button.c');if(b&&!b.contains(e.relatedTarget))b.classList.remove('dropok')});
+  g.addEventListener('drop',e=>{const b=e.target.closest('button.c');if(!ok(b))return;e.preventDefault();const m=wd;wd=null;clr();moveDay(m.pid,m.d,Number(b.dataset.d))});
+  g.addEventListener('dragend',()=>{wd=null;clr()});
 }
 /* drag a driver between depots on View Schedule */
 const board=$('board');
