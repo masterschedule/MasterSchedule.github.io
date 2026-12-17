@@ -77,7 +77,14 @@
    '#fbpanel button{font:inherit;font-weight:600;border:1.5px solid var(--ink,#1e2731);background:transparent;color:inherit;border-radius:9px;padding:7px 14px;cursor:pointer}#fbpanel button.p{background:var(--ink,#1e2731);color:var(--card,#fff)}'+
    '#fbpanel table{border-collapse:collapse;width:100%;font-size:14px}#fbpanel td,#fbpanel th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line,#dbe0e6);vertical-align:top}#fbpanel th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut,#5d6873)}'+
    '#fbpanel td.t{white-space:nowrap;color:var(--mut,#5d6873)}#fbpanel td.w{white-space:nowrap;font-weight:600}#fbpanel .hint{color:var(--mut,#5d6873);font-size:13px;margin:6px 0 12px}'+
-   '#fbpanel .acc{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}#fbpanel .acc label{display:flex;flex-direction:column;gap:4px;font-weight:600}#fbpanel textarea{min-height:150px;resize:vertical;font-size:13.5px}';
+   '#fbpanel .acc{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}#fbpanel .acc label{display:flex;flex-direction:column;gap:4px;font-weight:600}#fbpanel textarea{min-height:150px;resize:vertical;font-size:13.5px}'+
+  // phones: who is signed in becomes a slim strip at the top of the page, and History opens as a sheet from the bottom
+  '@media (max-width:640px){body:has(#fbbar){padding-top:40px}'+
+  '#fbbar{position:absolute;top:0;left:0;right:0;bottom:auto;z-index:30;flex-wrap:nowrap;gap:6px;height:40px;padding:0 10px 0 12px;border:0;border-bottom:1px solid var(--line,#dbe0e6);border-radius:0;box-shadow:none;background:var(--sea,var(--card,#fff));font-size:12px}'+
+  '#fbbar .who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fbbar button{flex:none;padding:5px 10px}'+
+  '#fbpanel{padding:0;align-items:flex-end}#fbpanel .box{width:100%;max-height:94dvh;border-radius:14px 14px 0 0;border-width:1px 0 0}'+
+  '#fbpanel .hd{padding:12px 14px}#fbpanel .bd{padding:10px 14px 16px}#fbpanel table{font-size:13px}#fbpanel td,#fbpanel th{padding:6px 5px}#fbpanel td.t,#fbpanel td.w{white-space:normal}'+
+  '#fbpanel select,#fbpanel input{font-size:16px;max-width:100%}#fbpanel .acc{grid-template-columns:1fr}}';
   document.head.appendChild(css);
 
   var gate=null;

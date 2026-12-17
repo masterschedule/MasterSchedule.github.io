@@ -84,7 +84,14 @@
    '#fbpanel button{font:inherit;font-weight:600;border:1.5px solid var(--ink,#1e2731);background:transparent;color:inherit;border-radius:9px;padding:7px 14px;cursor:pointer}#fbpanel button.p{background:var(--ink,#1e2731);color:var(--card,#fff)}'+
    '#fbpanel table{border-collapse:collapse;width:100%;font-size:14px}#fbpanel td,#fbpanel th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line,#dbe0e6);vertical-align:top}#fbpanel th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut,#5d6873)}'+
    '#fbpanel td.t{white-space:nowrap;color:var(--mut,#5d6873)}#fbpanel td.w{white-space:nowrap;font-weight:600}#fbpanel .hint{color:var(--mut,#5d6873);font-size:13px;margin:6px 0 12px}'+
-   '#fbpanel .acc{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}#fbpanel .acc label{display:flex;flex-direction:column;gap:4px;font-weight:600}#fbpanel textarea{min-height:150px;resize:vertical;font-size:13.5px}';
+   '#fbpanel .acc{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}#fbpanel .acc label{display:flex;flex-direction:column;gap:4px;font-weight:600}#fbpanel textarea{min-height:150px;resize:vertical;font-size:13.5px}'+
+  // phones: who is signed in becomes a slim strip at the top of the page, and History opens as a sheet from the bottom
+  '@media (max-width:640px){body:has(#fbbar){padding-top:40px}'+
+  '#fbbar{position:absolute;top:0;left:0;right:0;bottom:auto;z-index:30;flex-wrap:nowrap;gap:6px;height:40px;padding:0 10px 0 12px;border:0;border-bottom:1px solid var(--line,#dbe0e6);border-radius:0;box-shadow:none;background:var(--sea,var(--card,#fff));font-size:12px}'+
+  '#fbbar .who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fbbar button{flex:none;padding:5px 10px}'+
+  '#fbpanel{padding:0;align-items:flex-end}#fbpanel .box{width:100%;max-height:94dvh;border-radius:14px 14px 0 0;border-width:1px 0 0}'+
+  '#fbpanel .hd{padding:12px 14px}#fbpanel .bd{padding:10px 14px 16px}#fbpanel table{font-size:13px}#fbpanel td,#fbpanel th{padding:6px 5px}#fbpanel td.t,#fbpanel td.w{white-space:normal}'+
+  '#fbpanel select,#fbpanel input{font-size:16px;max-width:100%}#fbpanel .acc{grid-template-columns:1fr}}';
   document.head.appendChild(css);
 
   var gate=null;
@@ -870,6 +877,139 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
 .agc{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start}
 .agc .ag{flex:0 1 300px}
 .agc .ag.agsch{flex:0 1 auto;width:max-content;max-width:100%}
+/* ---- phones (user asked, Dec 17 2026): every rule below applies only to screens up to 640px wide, so the desktop
+   layout is unchanged. Tabs move to a bar at the bottom, the header is compact, Week At A Glance fits all 7 days,
+   and Roster, Units and Settings tables become cards with a label over each box. ---- */
+@media (max-width:640px){
+  body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+  h2{font-size:20px}
+  main{padding:12px 12px 20px}
+  main:has(#v-roster:not([hidden])),main:has(#v-units:not([hidden])){padding-inline:10px}
+  /* header: title with Dark / Light at the top right, the week on one line, then the three actions side by side */
+  header.top{padding:10px 12px 8px}
+  header.top h1{font-size:22px;padding-right:100px}
+  .hrow{gap:8px}
+  .hrow .week{display:grid;grid-template-columns:42px minmax(0,1fr) 42px auto;align-items:center;gap:4px 6px;width:100%;margin:0}
+  #prev{grid-area:1/1}#wl{grid-area:1/2;min-width:0;font-size:16px}#next{grid-area:1/3}#now{grid-area:1/4}
+  #wstate{grid-area:2/1/3/5;justify-self:center;font-size:11.5px}
+  header.top .btn{min-height:40px;padding:0 10px;font-size:14px}
+  #prev,#next{padding:0}
+  .acts{display:flex;flex-wrap:nowrap;width:100%;gap:6px}
+  .acts .btn{flex:1 1 0;padding:0 4px;font-size:13px;white-space:normal;line-height:1.1}
+  #thm{position:absolute;top:10px;right:12px;flex:none;min-height:34px;padding:0 10px;font-size:13px}
+  .status,.save{font-size:12.5px}
+  /* the five tabs: a bar fixed at the bottom of the screen, with short names */
+  .navrow{margin:0}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:8000;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0;overflow:visible;
+    background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgb(0 0 0/.08);padding:0 0 env(safe-area-inset-bottom)}
+  .tabs button{position:relative;min-width:0;min-height:58px;padding:0 2px;border-radius:0;font-size:0;color:var(--mut);background:transparent}
+  .tabs button:hover{background:transparent}
+  .tabs button::after{font-size:13px;font-weight:800;letter-spacing:0}
+  .tabs button[data-v=view]::after{content:'Schedule'}.tabs button[data-v=week]::after{content:'Week'}.tabs button[data-v=roster]::after{content:'Roster'}
+  .tabs button[data-v=units]::after{content:'Units'}.tabs button[data-v=settings]::after{content:'Settings'}
+  .tabs button[aria-selected=true]{color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}
+  .tabs button[aria-selected=true]::before{content:'';position:absolute;top:0;left:20%;right:20%;height:3px;border-radius:0 0 3px 3px;background:var(--ink)}
+  .tabind{display:none}
+  #toast{bottom:calc(74px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px)}
+  /* pop-ups: a sheet from the bottom, full width */
+  dialog{width:100vw;max-width:100vw;max-height:94dvh;margin:auto auto 0;border-radius:16px 16px 0 0}
+  dialog form{max-height:94dvh}
+  /* View Schedule: all seven days fit across */
+  .dchips{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;overflow:visible;padding:8px 0 8px;margin:0 0 6px}
+  .dchips button{min-width:0;min-height:50px;padding:0 1px;font-size:14px}
+  .dchips button small{font-size:10.5px;white-space:nowrap}
+  /* Week At A Glance: seven narrow days; a day shows its start and truck (tap it for the rest) */
+  #v-week .bar input[type=search]{width:100%}
+  #v-week .bar .sp{display:none}
+  table.grid{min-width:0;table-layout:fixed;border-spacing:2px}
+  .grid th.nm{width:92px;min-width:0;padding:2px 4px 2px 0}
+  .grid tbody th.nm{padding-left:7px}
+  .grid .nmh{font-size:0;gap:0}.grid .nmh select{font-size:11px;max-width:86px;padding:3px 2px}
+  .grid .pn{font-size:12.5px;line-height:1.15}
+  .grid .meta{font-size:10.5px;gap:2px 4px}.grid .meta>span:not([class]){display:none}
+  .grid .cb{font-size:10px;padding:0 3px}
+  .grid thead th{font-size:10px;padding:2px 0 4px;text-align:center;line-height:1.15;vertical-align:top}
+  .grid thead th.nm{text-align:left}
+  .grid thead th b{display:block;font-size:13px;margin:0}
+  .grid thead th .hc{display:none}
+  .grid thead th .hi{display:block;width:8px;height:8px;padding:0;margin:3px auto 0;font-size:0;border-radius:50%}
+  .grid .c{min-height:46px;padding:4px 1px 3px;gap:1px;align-items:center;text-align:center;font-size:10px;border-radius:6px}
+  .grid .c .r1{flex-direction:column;flex-wrap:nowrap;gap:2px;align-items:center}
+  .grid .c .r1+.r1{display:none}
+  .grid .c .t{font-size:11px;line-height:1.1;white-space:nowrap;letter-spacing:-.03em}
+  .grid .c .te{display:none}
+  .grid .c .u{font-size:10px;padding:0 3px;border-width:1px}
+  .grid .c .tg,.grid .c .ntx{display:none}
+  .grid .c .tg.run{display:block;font-size:0;line-height:1;padding:0;background:none}.grid .c .tg.run::first-letter{font-size:11px}
+  .grid .c.st-W.g-KEL,.grid .c.st-W.g-ZEN,.grid .c.st-W.g-PRO{border-left-width:3px}
+  .grid .c:not(.st-W)>*{display:none}
+  .grid .c:not(.st-W)::before{font-size:10px;font-weight:800;line-height:1.2}
+  .grid .c.st-O::before,.grid .c.st-R::before{content:'Off'}.grid .c.st-S::before{content:'Sick'}.grid .c.st-V::before{content:'Vac'}
+  .grid .c.ed::after{top:3px;right:3px;width:5px;height:5px;border-width:1.5px}
+  .grid tfoot th{font-size:10.5px;padding:2px 4px;text-align:left;line-height:1.15}
+  .grid tfoot td{font-size:10.5px;padding:2px 0;text-align:center;letter-spacing:-.02em}
+  /* Roster, Units and the Settings lists: one card per row, a label over each box, two boxes across */
+  #v-roster table.stack,#v-units table.stack,#v-settings table.stack{display:block;font-size:14px;margin-bottom:18px}
+  #v-roster table.stack tbody,#v-units table.stack tbody,#v-settings table.stack tbody{display:block}
+  #v-roster table.stack thead,#v-units table.stack thead,#v-settings table.stack thead{display:none}
+  #v-roster table.stack tr,#v-units table.stack tr,#v-settings table.stack tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:12px;margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+  #v-roster table.stack td,#v-units table.stack td,#v-settings table.stack td{display:block;padding:0;border:0;text-align:start;min-width:0;max-width:none;background:transparent}
+  #v-roster table.stack td::before,#v-units table.stack td::before,#v-settings table.stack td::before{content:attr(data-l);display:block;float:none;width:auto;margin:0 0 3px;font-size:11.5px;font-weight:700;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #v-roster table.stack td:first-child,#v-units table.stack td:first-child{grid-column:1/-1}
+  #v-roster table.stack td:first-child::before,#v-units table.stack td:first-child::before{display:none}
+  #v-roster table.stack td:first-child .pn{font-size:17px}
+  #v-roster table.stack td:has(.offs),#v-roster table.stack td:has(input[type=text]),#v-roster table.stack td:last-child,
+  #v-units table.stack td:has(input[type=text]),#v-units table.stack td:last-child,
+  #v-settings table.stack td:has(input[type=text]),#v-settings table.stack td:has(.dk),#v-settings table.stack td:last-child{grid-column:1/-1}
+  #v-roster table.stack td:empty,#v-units table.stack td:empty,#v-settings table.stack td:empty{display:none}
+  #v-roster table.stack td:is([data-l=""],:not([data-l]))::before,#v-units table.stack td:is([data-l=""],:not([data-l]))::before,#v-settings table.stack td:is([data-l=""],:not([data-l]))::before{display:none}
+  #v-roster table.stack select,#v-units table.stack select,#v-settings table.stack select,
+  #v-roster table.stack input:not([type=checkbox]):not([type=radio]),#v-units table.stack input:not([type=checkbox]):not([type=radio]),#v-settings table.stack input:not([type=checkbox]):not([type=radio]){width:100%;max-width:100%;min-width:0;min-height:40px;font-size:15px}
+  #v-roster table.stack tr.gh,#v-units table.stack tr.gh{display:block;padding:6px 2px;margin:16px 0 8px;border:0;border-radius:0;background:none}
+  #v-roster table.stack tr.gh td,#v-units table.stack tr.gh td{grid-column:auto;font-size:15px;padding:8px 12px 8px 16px;border-radius:8px;background:var(--off)}
+  #v-roster table.stack tr.gh.g-ZEN td,#v-units table.stack tr.gh.g-ZEN td{background:color-mix(in srgb,var(--zen) 20%,var(--card))}
+  #v-roster table.stack tr.gh.g-KEL td,#v-units table.stack tr.gh.g-KEL td{background:color-mix(in srgb,var(--kel) 18%,var(--card))}
+  #v-roster table.stack tr.gh.g-PRO td,#v-units table.stack tr.gh.g-PRO td{background:color-mix(in srgb,var(--pro) 18%,var(--card))}
+  #v-roster .offs{gap:4px}#v-roster .offs span{width:38px;height:36px;font-size:12px}
+  #v-settings .runs td:nth-child(6){min-width:0;max-width:none}
+  /* Settings, drivers needed per day: each group, its start window, then its seven days side by side */
+  table.sett{display:block;min-width:0;width:100%}
+  table.sett thead{display:none}
+  table.sett tbody,table.sett tfoot{display:block}
+  table.sett tr{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;padding:2px 0 8px}
+  table.sett tr>*{grid-column:1/-1;border:0;padding:2px 0;text-align:left}
+  table.sett tr>td:nth-last-child(-n+7){grid-column:auto;padding:0;text-align:center;min-width:0}
+  table.sett tr>td:nth-last-child(-n+7)::before{display:block;font-size:10px;font-weight:700;color:var(--mut);line-height:1.4}
+  table.sett tr>td:nth-last-child(7)::before{content:'Sun'}table.sett tr>td:nth-last-child(6)::before{content:'Mon'}table.sett tr>td:nth-last-child(5)::before{content:'Tue'}
+  table.sett tr>td:nth-last-child(4)::before{content:'Wed'}table.sett tr>td:nth-last-child(3)::before{content:'Thu'}table.sett tr>td:nth-last-child(2)::before{content:'Fri'}
+  table.sett tr>td:nth-last-child(1)::before{content:'Sat'}
+  table.sett tr>td:nth-last-child(-n+7) select{width:100%;min-height:40px;padding:0;font-size:15px;text-align:center;text-align-last:center;appearance:none;-webkit-appearance:none}
+  table.sett tr>td:nth-last-child(-n+7) small{white-space:normal}
+  table.sett tr.c1{border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
+  table.sett tr.sg{padding:0;margin-top:12px}table.sett tr.sg th{border-radius:8px}
+  table.sett tr.c1>th{font-size:15px}
+  table.sett .win select{min-height:40px}
+  #v-settings .scroll{overflow-x:visible}
+  /* Settings, planner box: a line between rules, so each rule's buttons sit with it */
+  .planbox{padding:12px}
+  ol.std li.sr,ol.fr li.sr,ol.xr li.sr,ul.gone li{padding:8px 0 10px;border-bottom:1px solid var(--line)}
+  .srt{min-width:0;flex-basis:100%}
+  /* View Schedule, the day table under Message: its two columns of groups become one */
+  #schb{padding:4px}
+  #schb>table,#schb>table>tbody,#schb>table>tbody>tr,#schb>table>tbody>tr>td{display:block;width:auto !important}
+  #schb>table>colgroup{display:none}
+  #schb>table>tbody>tr>td:empty,#schb>table>tbody>tr>td[width="16"]{display:none}
+  #schb>table>tbody>tr>td+td{margin-top:10px}
+}
+/* the narrowest phones (320–370px): a little more room for the seven days in Week At A Glance */
+@media (max-width:370px){
+  main{padding-inline:8px}
+  .grid th.nm{width:80px}
+  .grid .pn{font-size:11.5px}
+  .grid .c{padding-inline:0}
+  .grid .c .t{font-size:10.5px}
+  .grid .c .u{font-size:9.5px;padding:0 1px}
+}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>
@@ -2062,6 +2202,8 @@ const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const parse=s=>{const a=String(s).split('-').map(Number);return new Date(a[0],a[1]-1,a[2])};
 const addD=(d,n)=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()+n);return x};
 const sunOf=d=>addD(d,-d.getDay());
+const PHQ=matchMedia('(max-width:640px)');// a phone-sized screen: Week At A Glance writes start times short (6a)
+const fmtTs=h=>PHQ.matches?fmtT(h).replace(/ ([AP])M$/,(m,x)=>x.toLowerCase()):fmtT(h);
 const fmtT=h=>{if(!has(h))return '';h=Number(h);const hh=Math.floor(h)%24,mm=Math.round((h-Math.floor(h))*60);return (hh%12||12)+(mm?':'+pad(mm):'')+(hh<12?' AM':' PM')};
 const shOf=t=>t<12?'AM':t<17?'PM':'NT';
 // every driver and dispatcher works a 12 hour shift
@@ -2191,6 +2333,7 @@ let tt=0,UW=0;function toast(t){const e=$('toast');e.textContent=t;const left=UW
     b.onclick=()=>{UW=0;e.classList.remove('on','act');undo()};e.append(b);e.classList.add('act')}else e.classList.remove('act');
   e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>{UW=0;e.classList.remove('on','act')},left>0?left:2600)}
 function render(){if(rq)return;rq=setTimeout(()=>{rq=0;draw()},0)}
+PHQ.addEventListener('change',render);// redraw when the screen crosses phone size (turning a phone, resizing a window)
 const wkIdx=(w)=>Math.round((parse(w||S.week)-parse((S.cfg&&S.cfg.anchor)||ANCHOR))/6048e5);
 // days a week: W1 weeks (the week of Dec 13, 2026 and every second week after) and W2 weeks (the weeks between)
 const altOf=p=>Array.isArray(p.alt)&&p.alt.length===2&&has(p.alt[0])&&has(p.alt[1])?[Number(p.alt[0]),Number(p.alt[1])]:[Number(p.days)||0,Number(p.days)||0];
@@ -2475,10 +2618,10 @@ function cellHtml(r,c){
   let s='';
   if(c.st==='W'){
     if(c.role==='drive'){
-      s=`<span class="r1"><span class="t">${fmtT(c.t)}<span class="te">–${fmtT(c.t+12)}</span></span>${c.u?`<span class="u ${c.type==='T'?'T':''}">${esc(c.u)}</span>`:'<span class="u none">no unit</span>'}</span>`
+      s=`<span class="r1"><span class="t">${fmtTs(c.t)}<span class="te">–${fmtT(c.t+12)}</span></span>${c.u?`<span class="u ${c.type==='T'?'T':''}">${esc(c.u)}</span>`:'<span class="u none">no unit</span>'}</span>`
        +`<span class="r1">${dtag(c.dep)}${GM[c.grp]?`<span class="wf">→</span><i class="d d-${GM[c.grp].dep} gt">${GM[c.grp].s}</i>`:''}</span>`+(c.viaBackup?'<span class="tg">Backup truck</span>':'');
       if(r.p.kind==='dispatcher')s+='<span class="tg">Driving</span>';
-    }else s=`<span class="r1"><span class="t">${fmtT(c.t)}<span class="te">–${fmtT(c.t+12)}</span></span></span><span class="r1">${dtag(c.dep)} <span class="sm2">Dispatch</span></span>`;
+    }else s=`<span class="r1"><span class="t">${fmtTs(c.t)}<span class="te">–${fmtT(c.t+12)}</span></span></span><span class="r1">${dtag(c.dep)} <span class="sm2">Dispatch</span></span>`;
     if(c.cover&&P.R[c.cover])s+=`<span class="tg">Covers ${esc(P.R[c.cover].p.name.split(' ')[0])}</span>`;
   }else if(c.st==='S'||c.st==='V'){
     s=`<span class="sx">${STN[c.st]}</span>`+(c.covered?`<span class="sm2">Cover: ${esc(P.R[c.cover].p.name)}</span>`:c.base?'<span class="sm2"><b>Needs cover</b></span>':'');
@@ -3533,7 +3676,7 @@ function renderSettings(){
   h+='</tbody></table></div>';
   const runP=x=>DAYS.map((_,d)=>R.find(r=>r.run&&r.run[d]===x.id&&r.work[d]));
   h+=`<div class="rh" id="s-runs"><h2>Special runs</h2><p>One of a group's drivers on the days ticked, starting at the time set here. The run is counted inside the group's number above, not added to it (Zenway Morning AZ at 4 with Sobeys means 3 regular drivers and the Sobeys driver). The note shows on that driver in View Schedule, Week At A Glance and the printout. Create schedule keeps the same driver on a run where it can, picking the one whose usual start is closest.</p></div>`;
-  h+=`<div class="scroll"><table class="list runs"><thead><tr><th>Note shown on View Schedule</th><th>Group</th><th>Class</th><th>Starts</th><th>Days</th><th>Planned for ${esc(wkShort())}</th><th></th></tr></thead><tbody>${runs.map((x,i)=>{const who=runP(x);return `<tr data-run="${i}">
+  h+=`<div class="scroll"><table class="list runs stack"><thead><tr><th>Note shown on View Schedule</th><th>Group</th><th>Class</th><th>Starts</th><th>Days</th><th>Planned for ${esc(wkShort())}</th><th></th></tr></thead><tbody>${runs.map((x,i)=>{const who=runP(x);return `<tr data-run="${i}">
     <td><input type="text" class="rn" data-rk="note" maxlength="60" value="${esc(x.note)}" placeholder="Example: Sobeys" aria-label="Special run note"></td>
     <td><select class="rn" data-rk="g" aria-label="Group">${DEPS.map(dep=>`<optgroup label="${DEPN[dep]}">${GRPS.filter(g=>g.dep===dep).map(g=>`<option value="${g.k}" ${g.k===x.g?'selected':''}>${esc(g.full)}</option>`).join('')}</optgroup>`).join('')}</select></td>
     <td><select class="rn" data-rk="c" aria-label="Class">${CLS2.map(c=>`<option value="${c}" ${c===x.c?'selected':''}>${c}</option>`).join('')}</select></td>
@@ -3705,7 +3848,7 @@ function renderPlanner(){
   h+='</div>';
   // 2 truck size rules
   h+=`<div class="plsec" id="s-truck"><h3 class="psub"><span class="pn">2</span>Truck size rules<small>${pr.length}</small></h3><p class="hint">A group gets big enough straight trucks for the week: the planner uses the smallest truck that qualifies and flags any day that is still short.</p>
-    <div class="scroll"><table class="list runs"><thead><tr><th>Group</th><th>At least</th><th>Straight trucks with</th><th></th></tr></thead><tbody>${pr.map((x,i)=>`<tr data-pr="${i}">
+    <div class="scroll"><table class="list runs stack"><thead><tr><th>Group</th><th>At least</th><th>Straight trucks with</th><th></th></tr></thead><tbody>${pr.map((x,i)=>`<tr data-pr="${i}">
     <td><select class="pr" data-pk="g" aria-label="Group">${DEPS.map(dep=>`<optgroup label="${DEPN[dep]}">${GRPS.filter(g=>g.dep===dep).map(g=>`<option value="${g.k}" ${g.k===x.g?'selected':''}>${esc(g.full)}</option>`).join('')}</optgroup>`).join('')}</select></td>
     <td><select class="pr" data-pk="n" aria-label="How many trucks">${[1,2,3,4,5,6].map(n=>`<option value="${n}" ${n===x.n?'selected':''}>${n}</option>`).join('')}</select></td>
     <td><select class="pr" data-pk="min" aria-label="Minimum pallets">${PAL_OPTS.map(n=>`<option value="${n}" ${n===x.min?'selected':''}>${n} or more pallets</option>`).join('')}</select></td>
