@@ -1022,7 +1022,7 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
 .cf i{width:12px;height:12px;border-radius:3px;background:var(--cc)}.cf b{color:var(--mut);font-weight:800}
 .cf[aria-pressed=false]{color:var(--mut)}.cf[aria-pressed=false] i{background:transparent;box-shadow:inset 0 0 0 2px var(--cc)}
 .cf.k-V,.ce.t-V{--cc:var(--vact)}.cf.k-S,.ce.t-S{--cc:var(--sickt)}.cf.k-R,.ce.t-R{--cc:var(--mut)}
-#calwho{min-height:40px;max-width:230px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);padding:0 10px}
+#calq{min-height:40px;max-width:230px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);padding:0 10px}
 .calg{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);user-select:none;-webkit-user-select:none}
 .calh{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--line)}
 .calh div{padding:7px 0 5px;text-align:center;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
@@ -1044,6 +1044,15 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
 .cmore{position:relative;z-index:1;margin:0 4px;padding:0 6px;border:0;border-radius:6px;background:transparent;font-size:12px;font-weight:800;color:var(--mut);text-align:left;white-space:nowrap}
 .cmore:hover{background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink)}
 .calg.seling .ce,.calg.seling .cmore{pointer-events:none}
+.calp{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px;margin:0 0 12px}
+.calph{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.calph h3{margin:0;font-size:19px}.calph .hint{margin:0}
+.calpt{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0 4px;font-size:14px}.calpt b{margin-right:4px}
+.calpt span i{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 8px;background:var(--cc)}
+.calpt .k-V{--cc:var(--vact)}.calpt .k-S{--cc:var(--sickt)}.calpt .k-R{--cc:var(--mut)}
+.calpl{list-style:none;margin:6px 0 0;padding:0;max-height:340px;overflow:auto;display:grid;gap:6px}
+.calpl h4{margin:8px 0 2px;font-size:14px;color:var(--mut)}
+.calpl li{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.calpl .ce{margin:0;height:28px;line-height:28px;width:9.5em;flex:none;font-size:14px}
+.calpl li>span{font-size:14px}.calpl li>span em{font-style:normal;color:var(--mut)}.calpl .up{font-size:12px;font-weight:700;color:var(--acc,#1a73e8)}
 .calday{list-style:none;margin:0;padding:0;display:grid;gap:10px}.calday li{display:grid;gap:2px}
 .calday .ce{margin:0;height:32px;line-height:32px;font-size:15px}.calday li>span{font-size:13px;color:var(--mut)}
 .clsum p{margin:0 0 6px;font-size:14px;line-height:1.4}.clsum p:last-child{margin:0}
@@ -1053,7 +1062,7 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
   .calbar{gap:6px}.calbar h2{order:-1;flex:1 0 100%;margin:0}
   .calbar #caladd{flex:1 0 auto}
   .cf{min-height:36px;padding:0 10px;font-size:13px}
-  #calwho{flex:1 1 140px;max-width:none}
+  #calq{flex:1 1 140px;max-width:none}
   .calh div{font-size:10px;letter-spacing:.02em}
   .cw{grid-template-rows:26px repeat(var(--cl),18px) 18px 3px;row-gap:2px}
   .cdn{min-width:22px;height:22px;padding:0 4px;font-size:12px}
@@ -3667,7 +3676,27 @@ const calLen=(a,b)=>Math.round((parse(b)-parse(a))/864e5)+1;
 const calRaw=e=>{const x={};for(const [k,v] of Object.entries(e||{}))if(k!=='id'&&k[0]!=='_')x[k]=v;return x};
 const dOk=s=>/^\d{4}-\d\d-\d\d$/.test(s||'')&&!isNaN(parse(s))&&ymd(parse(s))===s;
 const calOk=e=>!!(e&&CALN[e.type]&&dOk(e.from)&&dOk(e.to)&&e.from<=e.to);
-const calShown=e=>calOk(e)&&S.calF[e.type]&&(!S.calWho||e.pid===S.calWho);
+const whoKey=e=>e.pid||('n:'+String(e.name||'').trim().toLowerCase());
+const calShown=e=>calOk(e)&&S.calF[e.type]&&(!S.calWho||whoKey(e)===S.calWho);
+// everyone the search box can find: active Roster people, then names from entries not on the Roster
+function calPeople(){
+  const L=S.people.filter(p=>p.active!==false&&p.name).map(p=>({k:p.id,name:p.name,role:p.kind==='dispatcher'?'Dispatcher':'Driver'})),seen=new Set(L.map(x=>x.k));
+  for(const e of S.cal){const k=whoKey(e);if(seen.has(k)||!calOk(e))continue;seen.add(k);L.push({k,name:calName(e),role:e.pid?'No longer on the Roster':'Not on the Roster'})}
+  return L.sort((a,b)=>a.name.localeCompare(b.name));
+}
+// one person's time off: totals by year, then every entry, newest first
+function calPersonHtml(){
+  const L=calPeople(),w=L.find(x=>x.k===S.calWho);if(!w)return '';
+  const E=calItems().filter(e=>calOk(e)&&whoKey(e)===S.calWho).sort((a,b)=>b.from.localeCompare(a.from)),tdy=ymd(today);
+  const yrs=[...new Set(E.map(e=>e.from.slice(0,4)))];
+  const tot=y=>['V','S','R'].map(t=>{const n=E.filter(e=>e.type===t&&e.from.slice(0,4)===y).reduce((a,e)=>a+calLen(e.from,e.to),0);return `<span class="k-${t}"><i></i>${CALN[t]} ${n} day${n===1?'':'s'}</span>`}).join('');
+  let h=`<div class="calp" id="calp"><div class="calph"><h3>${esc(w.name)}</h3><p class="hint">${esc(w.role)} · ${E.length} time-off entr${E.length===1?'y':'ies'}</p><span class="sp"></span><button class="btn" type="button" id="calx">Show everyone</button></div>`;
+  h+=yrs.map(y=>`<div class="calpt"><b>${y}</b>${tot(y)}</div>`).join('')||'<p class="hint">No time off on record.</p>';
+  h+='<ul class="calpl">';let yy='';
+  for(const e of E){const y=e.from.slice(0,4);if(y!==yy){yy=y;h+=`<li><h4>${y}</h4></li>`}const n=calLen(e.from,e.to);
+    h+=`<li><button type="button" class="ce t-${e.type}" data-cal="${esc(e.id)}" title="Open">${CALN[e.type]}</button><span>${esc(calSpan(e.from,e.to))} <em>(${n} day${n===1?'':'s'})</em>${e.note?' · '+esc(e.note):''}</span>${e.from>tdy?'<span class="up">Upcoming</span>':''}</li>`}
+  return h+'</ul></div>';
+}
 // Vacation, sick and requested-off days set on Week At A Glance or View Schedule (any week) that no Calendar entry
 // covers show on the Calendar as well, looking the same (user asked, Dec 2026: the two are connected). Consecutive days of
 // one person and type make one bar (id "wk_<pid>_<first day>", days = the day changes behind it). Changing such a bar in
@@ -3696,9 +3725,8 @@ function renderCal(){
   const rows=Math.ceil((first.getDay()+last.getDate())/7),tdy=ymd(today),mA=ymd(first),mB=ymd(last);
   const L=PHQ.matches?3:4;// bars a week row shows before "+ more"
   const ALL=calItems(),vis=ALL.filter(calShown);
-  const inM=ALL.filter(e=>calOk(e)&&e.to>=mA&&e.from<=mB&&(!S.calWho||e.pid===S.calWho));
-  const ppl=S.people.filter(p=>p.active!==false&&p.name).sort((a,b)=>a.name.localeCompare(b.name));
-  const who=S.calWho&&!ppl.some(p=>p.id===S.calWho)?`<option value="${esc(S.calWho)}" selected>${esc(calName({pid:S.calWho}))}</option>`:'';
+  const inM=ALL.filter(e=>calOk(e)&&e.to>=mA&&e.from<=mB&&(!S.calWho||whoKey(e)===S.calWho));
+  const ppl=calPeople(),cw=ppl.find(x=>x.k===S.calWho);if(S.calWho&&!cw)S.calWho='';
   let h=`<div class="calbar">
     <button class="btn p" type="button" id="caladd" title="Add vacation, sick or requested-off days for a person. You can also click a day, or drag across days.">+ Add time off</button>
     <button class="btn" type="button" id="caltd" title="Go to this month">Today</button>
@@ -3707,8 +3735,9 @@ function renderCal(){
     <span class="sp"></span>
     <div class="calf" role="group" aria-label="Show">${['V','S','R'].map(t=>{const n=inM.filter(e=>e.type===t).length;
       return `<button type="button" class="cf k-${t}" data-cf="${t}" aria-pressed="${S.calF[t]}" title="${S.calF[t]?'Hide':'Show'} ${CALN[t].toLowerCase()} on the calendar (${n} this month)"><i></i>${CALN[t]} <b>${n}</b></button>`}).join('')}</div>
-    <select id="calwho" aria-label="Show time off for" title="Show one person's time off"><option value="">Everyone</option>${who}${ppl.map(p=>`<option value="${esc(p.id)}" ${S.calWho===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
-  </div>`;
+    <input type="search" id="calq" list="calppl" autocomplete="off" placeholder="Search a driver or dispatcher" aria-label="Search a driver or dispatcher" title="Type a name to see when they took time off" value="${esc(cw?cw.name:'')}">
+    <datalist id="calppl">${ppl.map(p=>`<option value="${esc(p.name)}">${esc(p.role)}</option>`).join('')}</datalist>
+  </div>`+calPersonHtml();
   h+=`<div class="calg${canEdit()?' ed':''}" id="calg" style="--cl:${L}"><div class="calh" aria-hidden="true">${DAYS.map(x=>`<div>${x}</div>`).join('')}</div>`;
   for(let w=0;w<rows;w++){
     const ws=addD(start,w*7),ds=DAYS.map((_,d)=>ymd(addD(ws,d)));
@@ -3745,9 +3774,9 @@ function openCalDay(s){
 function openCalEntry(e,from,to){
   const ro=!canEdit();
   const ppl=S.people.filter(p=>p.active!==false&&p.name).sort((a,b)=>a.name.localeCompare(b.name));
-  const cur=e?e.pid:(S.calWho||'');
+  const cur=e?e.pid:(S.calWho&&!S.calWho.startsWith('n:')?S.calWho:'');
   const grp=(k,lab)=>{const L=ppl.filter(p=>(p.kind==='dispatcher')===(k==='dispatcher'));return L.length?`<optgroup label="${lab}">${L.map(p=>`<option value="${esc(p.id)}" ${p.id===cur?'selected':''}>${esc(p.name)}</option>`).join('')}</optgroup>`:''};
-  const gone=e&&!ppl.some(p=>p.id===e.pid)?`<option value="${esc(e.pid)}" selected>${esc(calName(e))} (no longer active)</option>`:'';
+  const gone=e&&!e.pid?`<option value="__name" selected>${esc(calName(e))} (not on the Roster)</option>`:e&&!ppl.some(p=>p.id===e.pid)?`<option value="${esc(e.pid)}" selected>${esc(calName(e))} (no longer active)</option>`:'';
   const ty=e?e.type:'V',a0=e?e.from:from,b0=e?e.to:(to||from);
   const dis=ro?' disabled':'';
   openDlg(`<div class="dh"><h2>${e?(ro?'Time off':'Change time off'):'Add time off'}</h2><p>Shows on Week At A Glance and View Schedule. Create schedule plans around it.</p></div>
@@ -3762,9 +3791,9 @@ function openCalEntry(e,from,to){
     <div class="dft">${e&&!ro?'<button class="btn dg" type="button" id="cl-del">Delete</button>':''}<span class="sp"></span><button class="btn" type="button" data-x="close">${ro?'Close':'Cancel'}</button>${ro?'':'<button class="btn p" type="submit">Save</button>'}</div>`,async()=>{
     if(ro)return true;
     if(!canEdit()){roMsg();return false}
-    const pid=$('cl-p').value,a=$('cl-a').value,b=$('cl-b').value,t=(df.querySelector('input[name=cl-t]:checked')||{}).value||'V';
+    const pv=$('cl-p').value,pid=pv==='__name'?'':pv,a=$('cl-a').value,b=$('cl-b').value,t=(df.querySelector('input[name=cl-t]:checked')||{}).value||'V';
     const note=$('cl-n').value.trim().replace(/\s+/g,' ').slice(0,80);
-    if(!pid){toast('Pick a person first');$('cl-p').focus();return false}
+    if(!pv){toast('Pick a person first');$('cl-p').focus();return false}
     if(!dOk(a)){toast('Pick the first day');$('cl-a').focus();return false}
     if(!dOk(b)){toast('Pick the last day');$('cl-b').focus();return false}
     if(b<a){toast('The last day is before the first day');$('cl-b').focus();return false}
@@ -3786,7 +3815,7 @@ function openCalEntry(e,from,to){
     return true;
   });
   const sum=()=>{
-    const pid=$('cl-p').value,a=$('cl-a').value,b=$('cl-b').value,t=(df.querySelector('input[name=cl-t]:checked')||{}).value||'V',o=$('cl-sum');
+    const pv=$('cl-p').value,pid=pv==='__name'?'':pv,a=$('cl-a').value,b=$('cl-b').value,t=(df.querySelector('input[name=cl-t]:checked')||{}).value||'V',o=$('cl-sum');
     if(!o)return;if(!dOk(a)||!dOk(b)){o.innerHTML='';return}
     if(b<a){o.innerHTML='<p class="pmsg bad">The last day is before the first day.</p>';return}
     const n=calLen(a,b),out=[`<b>${n} day${n===1?'':'s'}</b>: ${esc(calSpan(a,b))}`];
@@ -3837,6 +3866,7 @@ function openCalEntry(e,from,to){
     const t=e.target.closest('button');
     if(!t){const c=e.target.closest('.cd');if(!c)return;if(!canEdit())return roMsg();if(pt!=='mouse')openCalEntry(null,c.dataset.date,c.dataset.date);return}
     if(t.id==='caladd'){if(!canEdit())return roMsg();const s=S.calM===ymd(today).slice(0,7)?ymd(today):S.calM+'-01';return openCalEntry(null,s,s)}
+    if(t.id==='calx'){S.calWho='';return render()}
     if(t.id==='caltd'){const m=ymd(today).slice(0,7);if(m!==S.calM){S.calM=m;render()}return}
     if(t.dataset.cm){const [y,m]=S.calM.split('-').map(Number),x=new Date(y,m-1+Number(t.dataset.cm),1);S.calM=ymd(x).slice(0,7);return render()}
     if(t.dataset.cf){const k=t.dataset.cf;S.calF[k]=!S.calF[k];return render()}
@@ -3844,7 +3874,13 @@ function openCalEntry(e,from,to){
     if(t.dataset.calday)return openCalDay(t.dataset.calday);
     if(t.dataset.goday)return calGoDay(t.dataset.goday);
   });
-  host.addEventListener('change',e=>{if(e.target.id==='calwho'){S.calWho=e.target.value;render()}});
+  // search: a name picked from the list (or typed in full) shows that person; Enter takes the only name that fits
+  const pickWho=(q,loose)=>{q=q.trim().toLowerCase();const L=calPeople();if(!q){if(S.calWho){S.calWho='';render()}return}
+    let w=L.find(x=>x.name.toLowerCase()===q);if(!w&&loose){const m=L.filter(x=>x.name.toLowerCase().includes(q));if(m.length===1)w=m[0];else if(!m.length)toast('No one called "'+q+'"');else toast(m.length+' names fit. Pick one from the list.')}
+    if(w&&w.k!==S.calWho){S.calWho=w.k;render();const p=$('calp');if(p)p.scrollIntoView({block:'nearest',behavior:'smooth'})}};
+  host.addEventListener('input',e=>{if(e.target.id==='calq')pickWho(e.target.value,false)});
+  host.addEventListener('keydown',e=>{if(e.target.id==='calq'&&e.key==='Enter'){e.preventDefault();pickWho(e.target.value,true)}});
+  host.addEventListener('search',e=>{if(e.target.id==='calq'&&!e.target.value)pickWho('',false)},true);
   // inside the "+ more" box
   df.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
     if(t.dataset.cal&&!t.closest('.cw')){const x=calItems().find(y=>y.id===t.dataset.cal);if(x){e.preventDefault();dlg.close();openCalEntry(x)}return}
