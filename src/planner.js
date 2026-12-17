@@ -129,7 +129,13 @@ const RULE_TYPES={
   maxConsec:'works at most N days in a row', group:'always works in this group or depot', notGroup:'never works in this group or depot',
   start:'always starts at this hour', truck:'always drives this truck', seatsMin:'group needs at least N drivers of a class',
   seatsMax:'group takes at most N drivers of a class', window:'start window for a group', desks:'dispatchers on a desk each day',
-  truckSize:'group needs N straight trucks with enough pallets'};
+  truckSize:'group needs N straight trucks with enough pallets', mustDays:'always works on these days',
+  apart:'never work on the same day', together:'work on the same days', startRange:'starts only between these hours',
+  notTruck:'never drives this truck'};
+// Any added rule can also have dates (fromDate, untilDate: YYYY-MM-DD): it then counts only for those dates. Group,
+// never-group and desk rules can have days (only on those days). "Who" can be everyone in a group or depot (who.grp).
+const MONS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmtDate=v=>{const d=parse(v);return MONS[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()};
 
 /* ---------- the planner, for one set of Roster, Units and Settings ---------- */
 function make(ctx){
@@ -153,25 +159,50 @@ function make(ctx){
     const days=a=>Array.isArray(a)?[...new Set(a.map(Number).filter(d=>Number.isInteger(d)&&d>=0&&d<7))].sort():[];
     const allD=a=>{const v=days(a);return v.length?v:[0,1,2,3,4,5,6]};
     const num=(v,lo,hi)=>{if(v===null||v===undefined||v==='')return null;v=Number(v);return Number.isFinite(v)&&v>=lo&&v<=hi?v:null};
+    const gOk=g=>!!GM[g]||DEPS.includes(g);
     const who=w=>{if(!w||typeof w!=='object')return {};const o={};
       if(Array.isArray(w.ids)&&w.ids.length){o.ids=w.ids.map(String).filter(id=>people.some(p=>p.id===id));if(!o.ids.length)return null}
       if(w.kind==='driver'||w.kind==='dispatcher')o.kind=w.kind;if(SH.includes(w.shift))o.shift=w.shift;
-      if(['AZ','DZ','BOTH'].includes(w.cls))o.cls=w.cls;if(w.agency)o.agency=String(w.agency);return o};
-    const W=who(x.who),gOk=g=>!!GM[g]||DEPS.includes(g);
-    switch(t){
+      if(['AZ','DZ','BOTH'].includes(w.cls))o.cls=w.cls;if(w.agency)o.agency=String(w.agency);if(w.grp&&gOk(w.grp))o.grp=String(w.grp);return o};
+    const W=who(x.who);
+    const some=a=>{const v=days(a);return v.length&&v.length<7?v:null};// days for group and desk rules: none means every day
+    const dt=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?String(v):'';
+    const fd=dt(x.fromDate),ud=dt(x.untilDate);if(fd&&ud&&fd>ud)return null;
+    const y=(()=>{switch(t){
       case 'dayOff':case 'onlyDays':{const d=days(x.days);return W&&d.length?{type:t,who:W,days:d}:null}
       case 'maxDays':{const n=num(x.n,0,7);return W&&n!==null?{type:t,who:W,n:Math.floor(n)}:null}
       case 'maxConsec':{const n=num(x.n,1,6);return W&&n!==null?{type:t,who:W,n:Math.floor(n)}:null}
-      case 'group':case 'notGroup':return W&&gOk(x.g)?{type:t,who:W,g:x.g}:null;
-      case 'start':{const h=num(x.t,0,23.75);return W&&h!==null?{type:t,who:W,t:h}:null}
+      case 'group':case 'notGroup':{if(!W||!gOk(x.g))return null;const o={type:t,who:W,g:x.g},d=some(x.days);if(d)o.days=d;return o}
+      case 'mustDays':{const d=days(x.days);return W&&d.length?{type:t,who:W,days:d}:null}
+      case 'apart':case 'together':return W&&W.ids&&W.ids.length>=2?{type:t,who:{ids:[...new Set(W.ids)]}}:null;
+      case 'startRange':{const a=num(x.from,0,23.75),b=num(x.to,0,23.75);if(!W||(a===null&&b===null)||(a!==null&&b!==null&&a>b))return null;
+        const o={type:t,who:W};if(a!==null)o.from=a;if(b!==null)o.to=b;return o}
+      case 'notTruck':return W&&unitsAll.some(u=>String(u.unit)===String(x.unit))?{type:t,who:W,unit:String(x.unit)}:null;
+      case 'start':{const h=num(x.t,0,23.75);if(!W||h===null)return null;const o={type:t,who:W,t:h},d=some(x.days);if(d)o.days=d;return o}
       case 'truck':return W&&unitsAll.some(u=>String(u.unit)===String(x.unit))?{type:t,who:W,unit:String(x.unit)}:null;
       case 'seatsMin':case 'seatsMax':{const n=num(x.n,0,40);return GM[x.g]&&(x.c==='AZ'||x.c==='DZ')&&n!==null?{type:t,g:x.g,c:x.c,n:Math.floor(n),days:allD(x.days)}:null}
       case 'window':{const a=num(x.from,0,23.75),b=num(x.to,0,23.75);return GM[x.g]&&a!==null&&b!==null?{type:t,g:x.g,from:a,to:b}:null}
-      case 'desks':{const n=num(x.n,0,5);return DSLOTS.some(s=>s.k===x.k)&&n!==null?{type:t,k:x.k,n:Math.floor(n)}:null}
+      case 'desks':{const n=num(x.n,0,5);if(!DSLOTS.some(s=>s.k===x.k)||n===null)return null;const o={type:t,k:x.k,n:Math.floor(n)},d=some(x.days);if(d)o.days=d;return o}
       case 'truckSize':{const n=num(x.n,1,10),m=num(x.min,1,40);return GM[x.g]&&n!==null&&m!==null?{type:t,g:x.g,n:Math.floor(n),min:m}:null}
     }
-    return null;
+    return null})();
+    if(y&&fd)y.fromDate=fd;if(y&&ud)y.untilDate=ud;
+    return y;
   }
+  // a rule with dates counts only for those dates: rules about days only on the days in range, other rules for any
+  // week with a day in range
+  const inDates=(x,v)=>(!x.fromDate||v>=x.fromDate)&&(!x.untilDate||v<=x.untilDate);
+  const DAYED=new Set(['dayOff','mustDays','seatsMin','seatsMax','group','notGroup','desks','start']);
+  function forWeek(x,week){
+    if(!week||(!x.fromDate&&!x.untilDate))return x;
+    const ok=DAYS.map((_,d)=>d).filter(d=>inDates(x,ymd(addD(parse(week),d))));
+    if(!ok.length)return null;if(ok.length===7)return x;
+    if(x.type==='onlyDays'){const d=ok.filter(d=>!x.days.includes(d));return d.length?{...x,type:'dayOff',days:d}:null}
+    if(DAYED.has(x.type)){const d=(x.days&&x.days.length?x.days:[0,1,2,3,4,5,6]).filter(d=>ok.includes(d));return d.length?{...x,days:d}:null}
+    return x;
+  }
+  const today=()=>{const v=String(now()||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(v)?v:ymd(new Date())};
+  const ruleEnded=(x,t)=>!!(x&&x.untilDate&&x.untilDate<(t||today()));
   // standing rule kenown: the Roster driver whose first name is Ken or Kenneth, and the OWN unit
   function kenP(){return people.find(p=>p.active!==false&&p.kind!=='dispatcher'&&/^ken(neth)?\b/i.test(String(p.name||'').trim()))||null}
   function kenLock(){if(!stdOn('kenown'))return null;const k=kenP();return k&&unitsAll.some(u=>String(u.unit)==='OWN'&&u.active!==false)?k:null}
@@ -179,17 +210,17 @@ function make(ctx){
   function shP(){return people.find(p=>p.active!==false&&p.kind!=='dispatcher'&&/shahbazi/i.test(String(p.name||'')))||null}
   function shLock(){if(!stdOn('sh205'))return null;const p=shP();return p&&unitsAll.some(u=>String(u.unit)===SH_U&&u.active!==false)?p:null}
   // the added rules the planner applies now, plus the standing rules written as rules
-  let AR=null;
-  function activeRules(){
-    if(AR)return AR;
+  const AR={};
+  function activeRules(week){
+    const key=week||'';if(AR[key])return AR[key];
     const xr=new Set(typedAll()),o=[];
     for(const c of crulesOf())if(c.status==='ok'&&xr.has(c.src)&&Array.isArray(c.rules))for(const x of c.rules){const y=cleanRule(x);if(y)o.push(y)}
-    for(const x of fRulesOf())if(x.on!==false){const y=cleanRule(x);if(y)o.push(y)}
+    for(const x of fRulesOf())if(x.on!==false){const y=cleanRule(x),z=y&&forWeek(y,week);if(z)o.push(z)}
     const k=kenLock();
     if(k){const who={ids:[k.id]},g=GM[k.workFor]&&GM[k.workFor].dep==='ZEN'?k.workFor:'ZEN';
       o.push({type:'truck',who,unit:'OWN'},{type:'group',who,g},{type:'notGroup',who,g:'KEL'},{type:'notGroup',who,g:'PRO'})}
     const sh=shLock();if(sh)o.push({type:'truck',who:{ids:[sh.id]},unit:SH_U});
-    return AR=o;
+    return AR[key]=o;
   }
   const whoOk=(p,w)=>{w=w||{};
     if(w.ids&&!w.ids.includes(p.id))return false;
@@ -197,7 +228,19 @@ function make(ctx){
     if(w.shift&&(p.shift||'AM')!==w.shift)return false;
     if(w.cls&&p.cls!==w.cls)return false;
     if(w.agency&&agOf(p).toUpperCase()!==w.agency.toUpperCase())return false;
+    if(w.grp&&!inGrp(p,w.grp))return false;
     return true};
+  // everyone in a group or depot: people who work for it (Works for in the Roster; a dispatcher's depot), and people who
+  // work for the group's depot when their shift and licence fit the group
+  const SHN=['AM','PM','NT'];
+  function inGrp(p,g){
+    const wf=String((p.kind==='dispatcher'?p.depot:p.workFor)||'');if(!wf)return false;
+    if(DEPS.includes(g))return wf===g||(!!GM[wf]&&GM[wf].dep===g);
+    if(!GM[g])return false;if(wf===g)return true;if(wf!==GM[g].dep)return false;
+    const w=winOf(cfg)[g],i0=SHN.indexOf(shOf(w[0])),i1=SHN.indexOf(shOf(w[1]));
+    if(!SHN.slice(i0,Math.max(i0,i1)+1).includes(p.shift||'AM'))return false;
+    const st=seatsOf(cfg)[g];return seatCls(p).some(c=>st[c].some(Boolean));
+  }
   // a person as the planner sees them once the added rules are applied (the Roster itself is not changed)
   function ruleP(p,CR){
     let q=null;const cur=()=>q||p,set=(k,v)=>{q=q||{...p,_orig:p};q[k]=v};
@@ -207,18 +250,23 @@ function make(ctx){
       if(x.type==='dayOff'){x.days.forEach(d=>off.add(d));set('off',[...off])}
       else if(x.type==='onlyDays'){for(let d=0;d<7;d++)if(!x.days.includes(d))off.add(d);set('off',[...off])}
       else if(x.type==='maxDays')set('_max',Math.min(cur()._max??99,x.n));
-      else if(x.type==='group'){if(p.kind!=='dispatcher')set('workFor',x.g)}
-      else if(x.type==='notGroup')set('_not',(cur()._not||[]).concat(x.g));
-      else if(x.type==='start')set('start',x.t);
+      else if(x.type==='mustDays'){x.days.forEach(d=>off.delete(d));set('off',[...off]);set('_must',[...new Set((cur()._must||[]).concat(x.days))])}
+      else if(x.type==='group'){if(p.kind!=='dispatcher'){if(x.days){const m={...(cur()._grpD||{})};x.days.forEach(d=>m[d]=x.g);set('_grpD',m)}else set('workFor',x.g)}}
+      else if(x.type==='notGroup'){if(x.days){const m={...(cur()._notD||{})};x.days.forEach(d=>m[d]=(m[d]||[]).concat(x.g));set('_notD',m)}else set('_not',(cur()._not||[]).concat(x.g))}
+      else if(x.type==='start'){if(x.days){const m={...(cur()._startD||{})};x.days.forEach(d=>m[d]=x.t);set('_startD',m)}else set('start',x.t)}
+      else if(x.type==='startRange'){if(has(x.from))set('_smin',Math.max(cur()._smin??0,x.from));if(has(x.to))set('_smax',Math.min(cur()._smax??24,x.to))}
       else if(x.type==='truck'){if(p.kind!=='dispatcher')set('unit',x.unit)}
+      else if(x.type==='notTruck'){set('_noU',(cur()._noU||[]).concat(String(x.unit)));if(String(cur().unit??'')===String(x.unit))set('unit','');if(String(cur().unit2??'')===String(x.unit))set('unit2','')}
     }
     return q||p;
   }
   // seats, start windows, desks, runs and truck size rules with the standing and added rules on top
-  function seatsEff(){const st=seatsOf(cfg);for(const x of activeRules())if(x.type==='seatsMin'||x.type==='seatsMax')for(const d of x.days){const v=st[x.g][x.c][d];st[x.g][x.c][d]=x.type==='seatsMin'?Math.max(v,x.n):Math.min(v,x.n)}return st}
-  function winEff(){const w=winOf(cfg);for(const x of activeRules())if(x.type==='window')w[x.g]=[x.from,x.to];return w}
-  function dispEff(){const m=dispOf(cfg);if(!stdOn('desks'))for(const k in m)m[k]=0;for(const x of activeRules())if(x.type==='desks')m[x.k]=x.n;return m}
-  const pRulesEff=()=>pRulesOf(cfg).concat(activeRules().filter(x=>x.type==='truckSize').map((x,i)=>({id:'cr'+i,g:x.g,n:x.n,min:x.min})));
+  function seatsEff(week){const st=seatsOf(cfg);for(const x of activeRules(week))if(x.type==='seatsMin'||x.type==='seatsMax')for(const d of x.days){const v=st[x.g][x.c][d];st[x.g][x.c][d]=x.type==='seatsMin'?Math.max(v,x.n):Math.min(v,x.n)}return st}
+  function winEff(week){const w=winOf(cfg);for(const x of activeRules(week))if(x.type==='window')w[x.g]=[x.from,x.to];return w}
+  function dispEff(week){const m=dispOf(cfg);if(!stdOn('desks'))for(const k in m)m[k]=0;for(const x of activeRules(week))if(x.type==='desks'&&!x.days)m[x.k]=x.n;return m}
+  // desks day by day: desk rules for some days only on top
+  function dispDay(week){const b=dispEff(week),L=activeRules(week).filter(x=>x.type==='desks'&&x.days);return DAYS.map((_,d)=>{const m={...b};for(const x of L)if(x.days.includes(d))m[x.k]=x.n;return m})}
+  const pRulesEff=week=>pRulesOf(cfg).concat(activeRules(week).filter(x=>x.type==='truckSize').map((x,i)=>({id:'cr'+i,g:x.g,n:x.n,min:x.min})));
   const runsEff=()=>stdOn('runs')?runsOf(cfg):[];
 
   // group a person is put in when nothing else says (moved to a depot, older weeks)
@@ -241,12 +289,14 @@ function make(ctx){
   /* ---- the week: days, start times, groups, dispatch desks and each driver's truck for the week ---- */
   function base(week){
     const times=cfg.times||DEF_TIMES;
-    const CR=activeRules();
+    const CR=activeRules(week);
     const act=people.filter(p=>p.active!==false&&p.name).map(p=>ruleP(p,CR));
+    const mustD=(r,d)=>!!(r.p._must&&r.p._must.includes(d));// added rule: always works on these days
+    const noU=(r,u)=>!!(r.p._noU&&r.p._noU.includes(String(u)));// added rule: never drives this truck
     // standing rules that can be switched off in Settings
     const WON=stdOn('windows'),MWON=stdOn('mainwork'),MOVE=stdOn('moveshort'),SG=stdOn('samegroup');
     const PT=stdOn('protruck'),NRV=stdOn('nrvdays'),KL=kenLock(),SHL=shLock(),notOwn=(u,r)=>(KL&&String(u.unit)==='OWN'&&r.p.id!==KL.id)||(SHL&&String(u.unit)===SH_U&&r.p.id!==SHL.id);
-    const runs=runsEff(),st=seatsLessRuns(seatsEff(),runs),W=winEff(),dn=dispEff(),RM=Object.fromEntries(runs.map(x=>[x.id,x]));
+    const runs=runsEff(),st=seatsLessRuns(seatsEff(week),runs),W=winEff(week),dnD=dispDay(week),RM=Object.fromEntries(runs.map(x=>[x.id,x]));
     const R={};
     for(const p of act){
       const off=(p.off||[]).map(Number);
@@ -264,6 +314,10 @@ function make(ctx){
         .forEach(r=>{r.start=has(r.p.start)?Number(r.p.start):ts[i++%ts.length]});
     }
     all.filter(isD).forEach(r=>{r.start=has(r.p.start)?Number(r.p.start):(DISP_START[r.p.shift]??6)});
+    // added rule: starts only between these hours
+    for(const r of all){if(has(r.p._smin)&&r.start<r.p._smin)r.start=r.p._smin;if(has(r.p._smax)&&r.start>r.p._smax)r.start=r.p._smax}
+    // added rule: a start time on some days only (tD: the start on each day, null = the usual start)
+    for(const r of all)if(r.p._startD){r.tD=DAYS.map((_,d)=>has(r.p._startD[d])?Number(r.p._startD[d]):null)}
     // groups each person can work in: start time inside the group's window (windows), then Main depot; Secondary depot
     // adds groups used only when every Main depot seat that day is taken (mainwork)
     for(const r of all){
@@ -282,6 +336,15 @@ function make(ctx){
       }
       // added rule: never works in a group or depot
       if(r.p._not){const keep=r.opt.filter(k=>!r.p._not.some(g=>g===k||g===GM[k].dep));if(keep.length)r.opt=keep;if(r.main)r.main=new Set([...r.main].filter(k=>r.opt.includes(k)))}
+      // added rules for some days only: always, or never, this group or depot on those days
+      if(!isD(r)&&(r.p._grpD||r.p._notD)){r.optD=z7(null);
+        for(let d=0;d<7;d++){
+          let o=r.opt;const g=r.p._grpD&&r.p._grpD[d],no=r.p._notD&&r.p._notD[d];
+          if(g){o=GM[g]?[g]:GRPS.filter(x=>x.dep===g&&(!WON||inWin(W[x.k],r.start))).map(x=>x.k);if(!o.length)o=GRPS.filter(x=>x.dep===g).map(x=>x.k)}
+          // never this group on the day: another group they could work in then (start window), or no seat that day
+          if(no){const nk=k=>!no.some(x=>x===k||x===GM[k].dep);let keep=o.filter(nk);if(!keep.length)keep=GRPS.filter(x=>nk(x.k)&&(!WON||inWin(W[x.k],r.start))).map(x=>x.k);o=keep}
+          if(o!==r.opt)r.optD[d]=o;
+        }}
     }
     // added rule: at most N days in a row. The busiest day in the run is dropped and, when there is one, a free day that
     // keeps every run short enough is given back, so the number of days worked stays the same.
@@ -292,7 +355,7 @@ function make(ctx){
       const n=capOf(r);if(n>=7)return;
       for(let g=0;g<8;g++){
         const s=runOver(r.work,n);if(s<0)return;
-        let bd=-1,bs=-Infinity;for(let d=s;d<=s+n&&d<7;d++){if(!r.work[d])continue;const sc=dropSc(r,d);if(sc>bs){bs=sc;bd=d}}
+        let bd=-1,bs=-Infinity;for(let d=s;d<=s+n&&d<7;d++){if(!r.work[d]||mustD(r,d))continue;const sc=dropSc(r,d);if(sc>bs){bs=sc;bd=d}}
         if(bd<0)return;r.work[bd]=false;onDrop(r,bd);
         let ad=-1,as=-Infinity;
         for(let d=0;d<7;d++){if(r.work[d]||r.req[d]||d===bd)continue;r.work[d]=true;const ok=runOver(r.work,n)<0;r.work[d]=false;if(!ok)continue;const sc=addSc(r,d);if(sc===-Infinity)continue;if(sc>as){as=sc;ad=d}}
@@ -303,30 +366,33 @@ function make(ctx){
     // A special run sets its own start time, so the group's start window does not apply to it; Works for still does.
     const wfOk=(wf,g)=>!wf||(GM[wf]?wf===g:DEPS.includes(wf)?GM[g].dep===wf:true);
     const runOk=(r,x)=>{if(isD(r))return r.opt.includes(x.g);return wfOk(r.p.workFor||'',x.g)||(!!r.p.workFor2&&wfOk(r.p.workFor2,x.g))};
-    const pairs=(r,d)=>{const o=[];for(const k of r.opt)for(const c of r.cs)if(st[k][c][d]>0)o.push(k+'|'+c);
+    const pairs=(r,d)=>{const o=[];for(const k of (r.optD&&r.optD[d])||r.opt)for(const c of r.cs)if(st[k][c][d]>0)o.push(k+'|'+c);
       for(const x of runs)if(x.days[d]&&r.cs.includes(x.c)&&runOk(r,x))o.push(x.g+'|'+x.c+'|'+x.id);return o};
     const sk=pk=>pk.split('|');
     const cap=(pk,d)=>{const [k,c,x]=sk(pk);return x?1:st[k][c][d]};
-    const tOf=(r,d)=>r.run&&RM[r.run[d]]?RM[r.run[d]].t:r.start;
+    const tOf=(r,d)=>r.run&&RM[r.run[d]]?RM[r.run[d]].t:r.tD&&has(r.tD[d])?r.tD[d]:r.start;
 
     // 1) dispatchers: extra days off spread so every desk stays covered
     const load={},dkey=p=>'D'+(slotOf(p.depot,p.shift)||p.depot||'');
     for(const r of all.filter(isD)){const k=dkey(r.p);(load[k]??=z7(0));r.work.forEach((w,d)=>{if(w)load[k][d]++})}
     const over=r=>r.work.filter(Boolean).length-r.days;
+    // desk numbers that change by day (desk rules for some days): days off go where the desk needs fewer people
+    const dneed=(p,d)=>{const sl=slotOf(p.depot,p.shift);return sl?(dnD[d][sl]||0)-(dnD[0][sl]||0):0};
     for(const r of all.filter(isD).sort((a,b)=>over(b)-over(a)||a.p.name.localeCompare(b.p.name))){
       const k=dkey(r.p);
       for(let i=over(r);i>0;i--){
         let best=-1,bs=-Infinity;
-        for(let d=0;d<7;d++){if(!r.work[d])continue;const adj=(!r.work[(d+6)%7]||!r.work[(d+1)%7])?.5:0;const sc=load[k][d]*100+adj;if(sc>bs){bs=sc;best=d}}
+        for(let d=0;d<7;d++){if(!r.work[d]||mustD(r,d))continue;const adj=(!r.work[(d+6)%7]||!r.work[(d+1)%7])?.5:0;const sc=(load[k][d]-dneed(r.p,d))*100+adj;if(sc>bs){bs=sc;best=d}}
         if(best<0)break;r.work[best]=false;load[k][best]--;
       }
     }
     if(MC.length)for(const r of all.filter(isD)){const k=dkey(r.p);streak(r,(r,d)=>load[k][d],(r,d)=>-load[k][d],(r,d)=>load[k][d]--,(r,d)=>load[k][d]++)}
     // 2) dispatch desks (desks): dispatchers without a driving licence always dispatch; dispatchers with AZ or DZ fill a
     //    desk that is still open (the one who had it the day before keeps it), and drive the other days
+    const roles=()=>{
     for(const r of all)if(isD(r))r.role=z7('');
     for(let d=0;d<7;d++){
-      const open={...dn};
+      const open={...dnD[d]};
       const on=all.filter(r=>isD(r)&&r.work[d]);
       for(const r of on.filter(r=>!canDrive(r.p))){r.role[d]='dispatch';const k=slotOf(r.p.depot,r.p.shift);if(open[k]>0)open[k]--}
       const prev=r=>d>0&&r.role[d-1]==='dispatch'?0:1;
@@ -334,7 +400,8 @@ function make(ctx){
         const k=slotOf(r.p.depot,r.p.shift);
         if(open[k]>0){open[k]--;r.role[d]='dispatch'}else r.role[d]='drive';
       }
-    }
+    }};
+    roles();
     const drvDay=(r,d)=>r.work[d]&&(!isD(r)||r.role[d]==='drive');
 
     // 3) drivers' extra days off: taken where the seats they could fill are most over-subscribed (a day with no seat for them first)
@@ -350,12 +417,40 @@ function make(ctx){
       for(const r of [...drv].sort((a,b)=>left.get(b)-left.get(a)||a.p.name.localeCompare(b.p.name))){
         if(left.get(r)<=0)continue;
         let best=-1,bs=-Infinity;
-        for(let d=0;d<7;d++){if(!r.work[d])continue;const adj=(!r.work[(d+6)%7]||!r.work[(d+1)%7])?.01:0;const sc=press(r,d)+adj;if(sc>bs){bs=sc;best=d}}
+        for(let d=0;d<7;d++){if(!r.work[d]||mustD(r,d))continue;const adj=(!r.work[(d+6)%7]||!r.work[(d+1)%7])?.01:0;const sc=press(r,d)+adj;if(sc>bs){bs=sc;best=d}}
         if(best<0){left.set(r,0);continue}
         r.work[best]=false;addSup(r,best,-1);left.set(r,left.get(r)-1);more=true;
       }
     }
     if(MC.length)for(const r of drv)streak(r,(r,d)=>press(r,d),(r,d)=>pairs(r,d).length?-press(r,d):-Infinity,(r,d)=>addSup(r,d,-1),(r,d)=>addSup(r,d,1));
+    // added rules: people who work the same days where they can, and people who never work the same day. A day that
+    // breaks the rule moves to a free day that keeps it; when there is none, never-the-same-day gives a shorter week.
+    const TG=CR.filter(x=>x.type==='together'),AP=CR.filter(x=>x.type==='apart');
+    const apOk=(r,d)=>!AP.some(x=>x.who.ids.includes(r.p.id)&&x.who.ids.some(id=>id!==r.p.id&&R[id]&&R[id].work[d]));
+    if(TG.length||AP.length){
+      let dch=false;
+      const free=(r,d)=>!r.work[d]&&!r.req[d];
+      const fits=(r,from,to)=>{if(!(MC.length&&capOf(r)<7))return true;r.work[from]=false;r.work[to]=true;const ok=runOver(r.work,capOf(r))<0;r.work[from]=true;r.work[to]=false;return ok};
+      const move=(r,from,to)=>{r.work[from]=false;r.work[to]=true;if(isD(r))dch=true};
+      // a day one works and the other does not moves to a day the other works (either person's day can move)
+      const align=(a,b)=>{for(let d=0;d<7;d++){
+          if(!b.work[d]||a.work[d]||mustD(b,d))continue;
+          const to=DAYS.map((_,i)=>i).find(i=>a.work[i]&&!b.work[i]&&free(b,i)&&apOk(b,i)&&fits(b,d,i));if(to!==undefined)move(b,d,to)}};
+      for(const x of TG){const L=x.who.ids.map(id=>R[id]).filter(Boolean);if(L.length<2)continue;const a=L[0];
+        for(const b of L.slice(1)){align(a,b);align(b,a)}}
+      for(const x of AP){const L=x.who.ids.map(id=>R[id]).filter(Boolean);if(L.length<2)continue;
+        const rank=r=>(isN(r)?2:0)+(r.work.filter(Boolean).length>=r.days?0:1);
+        for(let d=0;d<7;d++){
+          const on=L.filter(r=>r.work[d]);if(on.length<2)continue;
+          on.sort((a,b)=>(mustD(b,d)?1:0)-(mustD(a,d)?1:0)||rank(b)-rank(a)||a.p.name.localeCompare(b.p.name));
+          for(const r of on.slice(1)){
+            if(mustD(r,d))continue;
+            const to=DAYS.map((_,i)=>i).find(i=>free(r,i)&&!L.some(o=>o!==r&&o.work[i])&&fits(r,d,i));
+            if(to!==undefined)move(r,d,to);else{r.work[d]=false;r.short.push(d);if(isD(r))dch=true}
+          }
+        }}
+      if(dch)roles();
+    }
 
     // 4) seats, day by day: the tightest seats fill first, drivers stay in the same group where they can (samegroup)
     const place=d=>{
@@ -365,6 +460,7 @@ function make(ctx){
         if(!x.days[d])continue;const pk=x.g+'|'+x.c+'|'+x.id;let b=null,bs=-Infinity;
         for(const r of all){
           if(taken.has(r)||!drvDay(r,d)||!pairs(r,d).includes(pk))continue;
+          if((has(r.p._smin)&&x.t<r.p._smin)||(has(r.p._smax)&&x.t>r.p._smax))continue;// added rule: starts only between these hours
           let sc=-Math.abs(r.start-x.t)*10;
           for(let k=1;k<=d;k++)if(r.run[d-k]===x.id){sc+=200-k;break}
           if(r.p.depot===GM[x.g].dep)sc+=5;if(effCls(r.p)===x.c)sc+=3;if(isD(r))sc-=50;
@@ -400,9 +496,9 @@ function make(ctx){
     const L0=r=>lost.get(r)||0,share=(r,x)=>x/Math.max(1,r.days);
     for(let d=0;d<7;d++)for(let guard=0;guard<60;guard++){
       let did=false;
-      for(const e of [...res[d].extra].sort((a,b)=>(isN(b)?1:0)-(isN(a)?1:0)||share(b,L0(b))-share(a,L0(a)))){
+      for(const e of [...res[d].extra].sort((a,b)=>(mustD(b,d)?2:isN(b)?1:0)-(mustD(a,d)?2:isN(a)?1:0)||share(b,L0(b))-share(a,L0(a)))){
         const ps=pairs(e,d);let q=null;
-        for(const r of all)if(r!==e&&!isD(r)&&!isN(r)&&drvDay(r,d)&&r.grp[d]&&!r.run[d]&&ps.includes(r.grp[d]+'|'+r.seat[d])&&(isN(e)||share(r,L0(r)+1)<share(e,L0(e)))&&(!q||share(r,L0(r))<share(q,L0(q))))q=r;
+        for(const r of all)if(r!==e&&!isD(r)&&!isN(r)&&!mustD(r,d)&&drvDay(r,d)&&r.grp[d]&&!r.run[d]&&ps.includes(r.grp[d]+'|'+r.seat[d])&&(isN(e)||mustD(e,d)||share(r,L0(r)+1)<share(e,L0(e)))&&(!q||share(r,L0(r))<share(q,L0(q))))q=r;
         if(!q)continue;
         e.grp[d]=q.grp[d];e.seat[d]=q.seat[d];q.grp[d]='';q.seat[d]='';
         res[d].extra=res[d].extra.filter(x=>x!==e).concat([q]);
@@ -415,11 +511,13 @@ function make(ctx){
     const ext=[];for(let d=0;d<7;d++)for(const r of res[d].extra)ext.push([r,d]);
     ext.sort((a,b)=>(isN(b[0])?1:0)-(isN(a[0])?1:0)||share(b[0],L0(b[0]))-share(a[0],L0(a[0]))||a[1]-b[1]);
     const bump=(r,d)=>{
+      // added rule: always works this day. With no open seat the person still works it, over the group's number
+      if(mustD(r,d)){const pk=pairs(r,d)[0],k=pk?sk(pk)[0]:((r.optD&&r.optD[d])||r.opt)[0];if(k){r.grp[d]=k;r.seat[d]=pk?sk(pk)[1]:AZONLY.has(k)?'AZ':r.cs[0];r.over=(r.over||[]).concat(d);return}}
       r.work[d]=false;
       let to=-1,pk=null,bv=0;
       for(let d2=0;d2<7;d2++){
         if(!MOVE)break;// moveshort switched off: no moving to another day
-        if(d2===d||r.work[d2]||r.req[d2])continue;
+        if(d2===d||r.work[d2]||r.req[d2]||!apOk(r,d2))continue;
         if(MC.length&&capOf(r)<7){r.work[d2]=true;const bad=runOver(r.work,capOf(r))>=0;r.work[d2]=false;if(bad)continue}
         const [x,v]=freeSeat(r,d2);
         if(x&&(v>bv||(v===bv&&to>=0&&Math.abs(d2-d)<Math.abs(to-d)))){bv=v;to=d2;pk=x}
@@ -431,10 +529,10 @@ function make(ctx){
     // standing rule nrvdays: a day an NRV driver lost takes the seat of a driver from another agency in a group they can
     // work (not a special run); that driver moves to another day or gets the shorter week.
     for(const r of drv.filter(isN))for(const d of [...r.short]){
-      if(r.req[d])continue;
+      if(r.req[d]||!apOk(r,d))continue;
       if(MC.length&&capOf(r)<7){r.work[d]=true;const bad=runOver(r.work,capOf(r))>=0;r.work[d]=false;if(bad)continue}
       const ps=pairs(r,d);let q=null;
-      for(const o of drv)if(o!==r&&!isN(o)&&drvDay(o,d)&&o.grp[d]&&!o.run[d]&&ps.includes(o.grp[d]+'|'+o.seat[d])&&(!q||share(o,L0(o))<share(q,L0(q))))q=o;
+      for(const o of drv)if(o!==r&&!isN(o)&&!mustD(o,d)&&drvDay(o,d)&&o.grp[d]&&!o.run[d]&&ps.includes(o.grp[d]+'|'+o.seat[d])&&(!q||share(o,L0(o))<share(q,L0(q))))q=o;
       if(!q)continue;
       r.work[d]=true;r.grp[d]=q.grp[d];r.seat[d]=q.seat[d];r.short=r.short.filter(x=>x!==d);
       q.grp[d]='';q.seat[d]='';lost.set(q,L0(q)+1);lost.set(r,Math.max(0,L0(r)-1));
@@ -455,7 +553,7 @@ function make(ctx){
     // truck size rules: give drivers in the group a big enough straight truck for the week until every day is covered,
     // using the smallest truck that qualifies
     const hrsOf=r=>r.work.map((w,d)=>drvDay(r,d)?d*24+tOf(r,d):null).filter(x=>x!==null);
-    for(const x of pRulesEff()){
+    for(const x of pRulesEff(week)){
       const days=DAYS.map((_,d)=>d).filter(d=>all.some(r=>drvDay(r,d)&&r.grp[d]===x.g));
       const have=d=>all.filter(r=>drvDay(r,d)&&r.grp[d]===x.g&&r.home&&palOf(UM[r.home])>=x.min).length;
       for(let guard=0;guard<30;guard++){
@@ -468,7 +566,7 @@ function make(ctx){
           for(const u of units){
             if(palOf(u)<x.min)continue;
             if(PT&&u.depot==='PRO'&&GM[x.g].dep!=='PRO')continue;// protruck: Provincial trucks stay with Provincial
-            if(notOwn(u,r))continue;// kenown / sh205
+            if(notOwn(u,r)||noU(r,u.unit))continue;// kenown / sh205, never this truck
             if(hrs.some(v=>clash(hold[u.unit]||[],v)))continue;
             const sc=cover*100+(u.depot===GM[x.g].dep?10:0)-palOf(u)*.1;
             if(sc>bs){bs=sc;br=r;bu=u}
@@ -490,7 +588,7 @@ function make(ctx){
       for(const u of units){
         if(!ty.includes(u.type))continue;
         if(PT&&u.depot==='PRO'&&days.some(d=>GM[r.grp[d]].dep!=='PRO'))continue;// protruck
-        if(notOwn(u,r))continue;// kenown / sh205
+        if(notOwn(u,r)||noU(r,u.unit))continue;// kenown / sh205, never this truck
         const h=hold[u.unit]||[];
         if(hrs.some(x=>clash(h,x)))continue;
         let sc=0;
@@ -516,29 +614,31 @@ function make(ctx){
     const R=base(week),rows={};
     for(const [id,r] of Object.entries(R)){
       const p={};for(const f of SNAPF)p[f]=r.p[f]??(f==='az'?false:f==='alt'?null:'');
-      rows[id]={...p,days:r.days,work:r.work,req:r.req,start:r.start,home:r.home||'',pinned:!!r.pinned,grp:r.grp||null,role:r.role||null,seat:r.seat||null,run:r.run||null,moved:r.moved||[],short:r.short||[]};
+      rows[id]={...p,days:r.days,work:r.work,req:r.req,start:r.start,...(r.tD?{tD:r.tD}:{}),home:r.home||'',pinned:!!r.pinned,grp:r.grp||null,role:r.role||null,seat:r.seat||null,run:r.run||null,moved:r.moved||[],short:r.short||[]};
     }
-    return {week,created:now(),rows,seats:seatsEff(),win:winEff(),disp:dispEff(),runs:runsEff()};
+    const dd=dispDay(week),d0=dispEff(week),o={week,created:now(),rows,seats:seatsEff(week),win:winEff(week),disp:d0,runs:runsEff()};
+    if(dd.some(m=>JSON.stringify(m)!==JSON.stringify(d0)))o.dispD=dd;// desks that change by day
+    return o;
   }
 
   /* ---- the days: each person's day with the changes made by hand on top, then a truck for every driver each day ----
      R: the week (from base, or from a created week); opt.ov: changes made by hand ("pid_day" -> change);
      opt.snap: the created week, if any (its seats and start windows count). */
   function planDays(R,opt){
-    opt=opt||{};const ov=opt.ov||{},snap=opt.snap||null;
+    opt=opt||{};const ov=opt.ov||{},snap=opt.snap||null,week=opt.week||(snap&&snap.week)||'';
     const all=Object.values(R);
     // seats and start windows this week was made with (created weeks keep their own)
     const tc=snap&&(snap.seats||snap.need)?{seats:snap.seats,need:snap.need,proAz:snap.proAz}:undefined;
     // special runs always come from Settings, also for created weeks
     const RN=runsEff(),RMp=Object.fromEntries(RN.map(x=>[x.id,x]));
-    const ST0=tc?seatsOf(tc):seatsEff(),ST=withRuns(ST0,RN),WN=snap&&snap.win?winOf({win:snap.win}):winEff();
+    const ST0=tc?seatsOf(tc):seatsEff(week),ST=withRuns(ST0,RN),WN=snap&&snap.win?winOf({win:snap.win}):winEff(week);
     for(const r of all){
       r.cells=DAYS.map((_,d)=>{
         const o=ov[r.p.id+'_'+d]||null;
         const st=o&&o.st?o.st:(r.work[d]?'W':r.req[d]?'R':'O');
         // a run picked on View Schedule (override run: the run's id, or '' for none) wins over the plan's pick
         const xr0=o&&typeof o.run==='string'?(RMp[o.run]||null):(r.run&&RMp[r.run[d]])||null,xr=xr0&&xr0.days[d]?xr0:null;
-        const t=o&&has(o.t)?Number(o.t):xr?xr.t:r.start;
+        const t=o&&has(o.t)?Number(o.t):xr?xr.t:r.tD&&has(r.tD[d])?Number(r.tD[d]):r.start;
         const role=r.p.kind==='dispatcher'?((o&&o.role)||(r.role&&r.role[d])||'dispatch'):'drive';
         let g='';
         if(r.p.kind==='dispatcher')g=o&&GM[o.grp]?o.grp:(r.grp&&r.grp[d])||defGroup(r.p.depot||'KEL',r.p,t,ST,WN);
@@ -551,20 +651,23 @@ function make(ctx){
           note:(o&&o.note)||'',cover:(o&&o.cover)||'',run:xr&&g===xr.g&&role==='drive'?xr:null};
       });
     }
-    return Object.assign({all,ST0,ST,WN,RN},trucks(R));
+    return Object.assign({all,ST0,ST,WN,RN},trucks(R,week));
   }
 
   // a truck for every driver each day: hand-picked trucks stay; then Provincial's trucks (protruck), a Zenway and a Kelfield
   // truck for Provincial (prostart), the driver's own truck, the backup truck, then any free truck of the right type
-  function trucks(R){
+  function trucks(R,week){
     const all=Object.values(R);
+    // added rule: never drives this truck (a truck picked by hand stays)
+    const NO={};for(const x of activeRules(week))if(x.type==='notTruck')for(const r of all)if(whoOk(r.p,x.who))(NO[r.p.id]??=new Set()).add(String(x.unit));
+    const noU=(u,r)=>!!(r&&NO[r.p.id]&&NO[r.p.id].has(String(u)));
     const units=unitsAll.filter(u=>u.active!==false).sort((a,b)=>String(a.unit).localeCompare(String(b.unit),undefined,{numeric:true}));
     const UM={};unitsAll.forEach(u=>UM[String(u.unit)]=u);
     const hold={};for(const r of all)if(r.home)hold[r.home]=1;
     const uses={};
     const useAdd=(u,r,c)=>{(uses[u]??=[]).push({h:c.d*24+c.t,r,c})};
     const free=(u,h)=>!(uses[u]||[]).some(x=>Math.abs(x.h-h)<12);
-    const PRS=pRulesEff(),PRm={};for(const x of PRS)if(!PRm[x.g]||x.min>PRm[x.g].min)PRm[x.g]=x;
+    const PRS=pRulesEff(week),PRm={};for(const x of PRS)if(!PRm[x.g]||x.min>PRm[x.g].min)PRm[x.g]=x;
     const PROT=stdOn('protruck')?units.filter(u=>u.depot==='PRO').map(u=>String(u.unit)):[];
     const isPT=u=>PROT.includes(String(u));
     const KL=kenLock();
@@ -580,11 +683,11 @@ function make(ctx){
       if(c.o&&has(c.o.u)){c.u=String(c.o.u);c.fixedU=true;useAdd(c.u,r,c)}else need.push([r,c]);
     }
     need.sort((a,b)=>a[1].d-b[1].d||a[1].t-b[1].t||a[0].p.name.localeCompare(b[0].p.name));
-    const okU=(u,c)=>u&&UM[u]&&UM[u].active!==false&&UM[u].type===c.ty&&(!isPT(u)||proC(c))&&(!zd(c)||UM[u].depot==='ZEN');
+    const okU=(u,c,r)=>u&&UM[u]&&UM[u].active!==false&&UM[u].type===c.ty&&(!isPT(u)||proC(c))&&(!zd(c)||UM[u].depot==='ZEN')&&!noU(u,r);
     // 0) Provincial trucks first: the truck's own driver when he works Provincial that day, otherwise a Provincial driver
     //    without a truck of his own (then the earliest start)
     for(let d=0;d<7;d++)for(const u of PROT){
-      const U=UM[u],L=need.filter(([r,c])=>c.d===d&&!c.u&&proC(c)&&c.ty===U.type);if(!L.length)continue;
+      const U=UM[u],L=need.filter(([r,c])=>c.d===d&&!c.u&&proC(c)&&c.ty===U.type&&!noU(u,r));if(!L.length)continue;
       const own=L.find(([r])=>r.home===u);
       const pick=own||L.filter(([r])=>!isPT(r.home)).sort((a,b)=>(a[0].pinned?1:0)-(b[0].pinned?1:0)||a[1].t-b[1].t||a[0].p.name.localeCompare(b[0].p.name))[0];
       if(pick&&free(u,d*24+pick[1].t)){pick[1].u=u;pick[1].proT=!own;useAdd(u,pick[0],pick[1])}
@@ -593,7 +696,7 @@ function make(ctx){
     //     set in the Roster first) is given a free truck from that depot that no one else needs then, the smallest first.
     if(PSD)for(let d=0;d<7;d++){
       const L=need.filter(([r,c])=>c.d===d&&proC(c));if(!L.length)continue;
-      const willGet=([r,c])=>c.u?String(c.u):(okU(r.home,c)&&free(r.home,c.d*24+c.t)?r.home:'');
+      const willGet=([r,c])=>c.u?String(c.u):(okU(r.home,c,r)&&free(r.home,c.d*24+c.t)?r.home:'');
       const sat=dep=>L.filter(x=>{const u=willGet(x);return u&&UM[u]&&UM[u].depot===dep});
       for(const dep of ['ZEN','KEL']){
         if(sat(dep).length)continue;
@@ -602,7 +705,7 @@ function make(ctx){
         for(const [r,c] of cand){
           const h=c.d*24+c.t;
           const homeBusy=u=>need.some(([r2,c2])=>r2!==r&&r2.home===u&&Math.abs(c2.d*24+c2.t-h)<12);
-          const us=units.filter(u=>u.depot===dep&&u.type===c.ty&&!isPT(u.unit)&&!(KL&&String(u.unit)==='OWN'&&r.p.id!==KL.id)&&!shNo(u.unit,r,c.d)&&free(u.unit,h)&&!homeBusy(String(u.unit)))
+          const us=units.filter(u=>u.depot===dep&&u.type===c.ty&&!isPT(u.unit)&&!noU(u.unit,r)&&!(KL&&String(u.unit)==='OWN'&&r.p.id!==KL.id)&&!shNo(u.unit,r,c.d)&&free(u.unit,h)&&!homeBusy(String(u.unit)))
             .sort((a,b)=>(hold[a.unit]?1:0)-(hold[b.unit]?1:0)||palOf(a)-palOf(b));
           if(!us.length)continue;
           c.u=String(us[0].unit);c.proStart=dep;useAdd(c.u,r,c);break;
@@ -613,12 +716,12 @@ function make(ctx){
     for(const [r,c] of need){
       if(c.u)continue;
       const h=c.d*24+c.t;
-      if(okU(r.home,c)&&free(r.home,h)&&!shNo(r.home,r,c.d)){c.u=r.home;useAdd(c.u,r,c)}else rest0.push([r,c]);
+      if(okU(r.home,c,r)&&free(r.home,h)&&!shNo(r.home,r,c.d)){c.u=r.home;useAdd(c.u,r,c)}else rest0.push([r,c]);
     }
     const rest=[];
     for(const [r,c] of rest0){
       const h=c.d*24+c.t,bk=has(r.p.unit2)?String(r.p.unit2):'';
-      if(bk&&bk!==r.home&&okU(bk,c)&&free(bk,h)&&!shNo(bk,r,c.d)){c.u=bk;c.viaBackup=true;useAdd(c.u,r,c)}else rest.push([r,c]);
+      if(bk&&bk!==r.home&&okU(bk,c,r)&&free(bk,h)&&!shNo(bk,r,c.d)){c.u=bk;c.viaBackup=true;useAdd(c.u,r,c)}else rest.push([r,c]);
     }
     const last={};
     rest.sort((a,b)=>(zd(b[1])?1:0)-(zd(a[1])?1:0));// zendz: Zenway DZ seats pick first, so Zenway straight trucks are still free
@@ -627,13 +730,13 @@ function make(ctx){
       const want=r.p.depot||(r.home&&UM[r.home]?UM[r.home].depot:'');
       let best=null,bs=-Infinity;
       for(const u of units){
-        if(!ty.includes(u.type)||!free(u.unit,h)||(isPT(u.unit)&&!proC(c))||(KL&&String(u.unit)==='OWN'&&r.p.id!==KL.id)||shNo(u.unit,r,c.d))continue;
+        if(!ty.includes(u.type)||!free(u.unit,h)||(isPT(u.unit)&&!proC(c))||(KL&&String(u.unit)==='OWN'&&r.p.id!==KL.id)||shNo(u.unit,r,c.d)||noU(u.unit,r))continue;
         let sc=u.type===c.ty?100:0;const pr=PRm[c.grp];if(pr&&u.type==='S')sc+=palOf(u)>=pr.min?30:0;if(last[r.p.id]===String(u.unit))sc+=20;if(want&&u.depot===want)sc+=10;if(!hold[u.unit])sc+=5;if(r.home&&UM[r.home]&&u.type===UM[r.home].type)sc+=2;if(isPT(u.unit))sc+=40;if(zd(c)&&u.type==='S'&&u.depot==='ZEN')sc+=1000;
         if(sc>bs){bs=sc;best=u}
       }
       if(best){c.u=String(best.unit);useAdd(c.u,r,c);last[r.p.id]=c.u}else c.nounit=true;
     }
-    return {units,UM,uses,PRS,PRm,PROT,isPT,proC,PSD,KL,SHL,shAway,shNo,ZDZ,zd};
+    return {units,UM,uses,PRS,PRm,PROT,isPT,proC,PSD,KL,SHL,shAway,shNo,ZDZ,zd,noU};
   }
 
   /* ---- an added rule in plain words, for Settings ---- */
@@ -651,27 +754,39 @@ function make(ctx){
     const sh={AM:'morning',PM:'afternoon',NT:'night'}[w.shift]||'',cl={AZ:'AZ',DZ:'DZ',BOTH:'AZ/DZ'}[w.cls]||'';
     const k=w.kind==='dispatcher'?'dispatchers':w.kind==='driver'?'drivers':(sh||cl?'drivers':'');
     let t=[sh,cl,k].filter(Boolean).join(' ');
+    if(w.grp)t=(t||'everyone')+' in '+gText(w.grp);
     if(w.agency)t=(t||'everyone')+' from '+w.agency;
     if(!t)return {t:'everyone',one:true};
     return {t:t.charAt(0).toUpperCase()+t.slice(1),one:/^everyone/.test(t)};
   }
   const gText=g=>GM[g]?GM[g].full:DEPN[g]||g;
+  const onD=a=>{const t=daysText(a);return t==='every day'?t:'on '+t};
+  const andList=a=>a.length>1?a.slice(0,-1).join(', ')+' and '+a[a.length-1]:a[0]||'';
   function ruleText(x){
     const y=cleanRule(x);if(!y)return null;
-    const W=whoText(y.who),v=(a,b)=>W.one?a:b,who=W.t.charAt(0).toUpperCase()+W.t.slice(1);
+    const t=ruleText0(y);if(!t)return null;
+    return t+(y.fromDate&&y.untilDate?(y.fromDate===y.untilDate?` (on ${fmtDate(y.fromDate)} only)`:` (from ${fmtDate(y.fromDate)} to ${fmtDate(y.untilDate)})`):y.untilDate?` (until ${fmtDate(y.untilDate)})`:y.fromDate?` (from ${fmtDate(y.fromDate)})`:'');
+  }
+  function ruleText0(y){
+    const W=whoText(y.who),v=(a,b)=>W.one?a:b,who=W.t.charAt(0).toUpperCase()+W.t.slice(1),on=y.days?' on '+daysText(y.days):'';
     switch(y.type){
-      case 'dayOff':return `${who} never ${v('works','work')} on ${daysText(y.days)}`;
+      case 'dayOff':return y.days.length===7&&(y.fromDate||y.untilDate)?`${who} ${v('is','are')} off`:`${who} never ${v('works','work')} on ${daysText(y.days)}`;
       case 'onlyDays':return `${who} ${v('works','work')} only on ${daysText(y.days)}`;
       case 'maxDays':return `${who} ${v('works','work')} at most ${y.n} day${y.n===1?'':'s'} a week`;
       case 'maxConsec':return `${who} ${v('works','work')} at most ${y.n} day${y.n===1?'':'s'} in a row`;
-      case 'group':return `${who} always ${v('works','work')} in ${gText(y.g)}`;
-      case 'notGroup':return `${who} never ${v('works','work')} in ${gText(y.g)}`;
-      case 'start':return `${who} always ${v('starts','start')} at ${fmtT(y.t)}`;
+      case 'group':return `${who} always ${v('works','work')} in ${gText(y.g)}${on}`;
+      case 'notGroup':return `${who} never ${v('works','work')} in ${gText(y.g)}${on}`;
+      case 'mustDays':return y.days.length===7&&(y.fromDate||y.untilDate)?`${who} ${v('works','work')} every day`:`${who} always ${v('works','work')} ${onD(y.days)}`;
+      case 'apart':return `${andList(y.who.ids.map(nameOf))} never work on the same day`;
+      case 'together':return `${andList(y.who.ids.map(nameOf))} work on the same days where they can`;
+      case 'startRange':return has(y.from)&&has(y.to)?`${who} ${v('starts','start')} only between ${fmtT(y.from)} and ${fmtT(y.to)}`:has(y.from)?`${who} never ${v('starts','start')} before ${fmtT(y.from)}`:`${who} never ${v('starts','start')} after ${fmtT(y.to)}`;
+      case 'notTruck':return `${who} never ${v('drives','drive')} truck ${y.unit}`;
+      case 'start':return `${who} always ${v('starts','start')} at ${fmtT(y.t)}${on}`;
       case 'truck':return `${who} always ${v('drives','drive')} truck ${y.unit}`;
-      case 'seatsMin':return `${gText(y.g)} needs at least ${y.n} ${y.c} driver${y.n===1?'':'s'} on ${daysText(y.days)}`;
-      case 'seatsMax':return `${gText(y.g)} takes at most ${y.n} ${y.c} driver${y.n===1?'':'s'} on ${daysText(y.days)}`;
+      case 'seatsMin':return `${gText(y.g)} needs at least ${y.n} ${y.c} driver${y.n===1?'':'s'} ${onD(y.days)}`;
+      case 'seatsMax':return `${gText(y.g)} takes at most ${y.n} ${y.c} driver${y.n===1?'':'s'} ${onD(y.days)}`;
       case 'window':return `Drivers in ${gText(y.g)} start between ${fmtT(y.from)} and ${fmtT(y.to)}`;
-      case 'desks':{const s=DSLOTS.find(s=>s.k===y.k);return `${y.n} dispatcher${y.n===1?'':'s'} on ${s?s.n:y.k} every day`}
+      case 'desks':{const s=DSLOTS.find(s=>s.k===y.k);return `${y.n} dispatcher${y.n===1?'':'s'} on ${s?s.n:y.k} ${y.days?'on '+daysText(y.days):'every day'}`}
       case 'truckSize':return `${gText(y.g)} needs at least ${y.n} straight truck${y.n===1?'':'s'} with ${y.min} or more pallets every day`;
     }
     return null;
@@ -697,7 +812,9 @@ function make(ctx){
   const RW_WORDS=('to and or in on at the a an all only just never always not no off from between until till through thru every each week weeks day days '+
     'truck trucks unit units desk dispatch start starts starting work works working max min most least row needs need takes take with for of is are be '+
     'but except he she they will can may who drives drive driving same gets get has have uses use should must as than more less group depot shift '+
-    'monday tuesday wednesday thursday friday saturday sunday morning night afternoon nights mornings rule rules please make keep sure if when').split(' ');
+    'monday tuesday wednesday thursday friday saturday sunday morning night afternoon nights mornings rule rules please make keep sure if when '+
+    'together apart separate same before after earlier later earliest latest today tomorrow next this whenever date dates '+
+    'jan january feb february mar march apr april may jun june jul july aug august sep sept september oct october nov november dec december').split(' ');
   const rwNorm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[‘’`]/g,"'")
     .replace(/'s\b/g,'').replace(/'/g,'').replace(/-/g,' - ').replace(/\s+/g,' ').trim();
   const rwEsc=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
@@ -735,6 +852,33 @@ function make(ctx){
     if(!raw)return {err:'Type a rule.'};
     let s=' '+raw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')+' ';
     s=s.replace(/[‘’`]/g,"'").replace(/[“”"()[\]{}]/g,' ').replace(/&/g,' and ').replace(/\+/g,' and ');
+    // dates: Jan 31, 31 January, 1/31 (month/day), 2027-01-31, today, tomorrow; then until / from / between ... and ...,
+    // this week, next week, for 2 weeks. A rule with dates counts only on those dates.
+    const DT={from:'',until:''};let dErr='';
+    {const MR='(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
+     const MI=m=>['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(m.slice(0,3))+1;
+     const TD=parse(today()),Dv=[],wk0=sunOf(TD);
+     const mk=(y,m,d)=>{m=Number(m);d=Number(d);if(!(m>=1&&m<=12&&d>=1&&d<=31))return null;let yy=y?Number(y):TD.getFullYear();if(y&&yy<100)yy+=2000;
+       let x=new Date(yy,m-1,d);if(x.getMonth()!==m-1)return null;if(!y&&x<addD(TD,-60)){x=new Date(yy+1,m-1,d);if(x.getMonth()!==m-1)return null}return x};
+     const dv=x=>{if(!x){dErr=dErr||'That date does not exist.';return ' '}Dv.push(x);return ' §D'+(Dv.length-1)+' '};
+     const g=i=>Dv[Number(i)],put=(k,x)=>{DT[k]=ymd(x)};
+     s=s.replace(/\b24 ?\/ ?7\b/g,' every day ').replace(/\buntil (?:further notice|told otherwise)\b|\bfrom now on\b|\bgoing forward\b/g,' ');
+     s=s.replace(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g,(m,y,mo,d)=>dv(mk(y,mo,d)));
+     s=s.replace(new RegExp('\\b'+MR+'\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4})\\b)?','g'),(m,mo,d,y)=>dv(mk(y,MI(mo),d)));
+     s=s.replace(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?'+MR+'(?![a-z])(?:,?\\s+(\\d{4})\\b)?','g'),(m,d,mo,y)=>dv(mk(y,MI(mo),d)));
+     s=s.replace(/(?<![\d:])\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?\b(?![\d:])/g,(m,a,b,y)=>{a=Number(a);b=Number(b);return dv(a>12?mk(y,b,a):mk(y,a,b))});
+     s=s.replace(/\btoday\b/g,()=>dv(TD)).replace(/\btomorrow\b/g,()=>dv(addD(TD,1)));
+     s=s.replace(/\bthis week\b/g,()=>{put('from',TD);put('until',addD(wk0,6));return ' '}).replace(/\bnext week\b/g,()=>{put('from',addD(wk0,7));put('until',addD(wk0,13));return ' '});
+     s=s.replace(/\bfor (?:the )?(?:next )?(\d{1,2}|one|two|three|four|five|six|seven|eight) weeks?\b/g,(m,n)=>{n=RW_NUM[n]??Number(n);put('from',TD);put('until',addD(TD,7*n-1));return ' '});
+     s=s.replace(/\s+/g,' ');
+     s=s.replace(/(?:\b(?:between|from) )?§D(\d+) (?:and|to|till|until|through|thru|-) (?:the )?§D(\d+) /g,(m,a,b)=>{put('from',g(a));put('until',g(b));return ' '});
+     s=s.replace(/\b(?:up to and including|until|till|til|untill|through|thru|ending|ends|end|to|by|up to) (?:on )?(?:the )?§D(\d+) /g,(m,a)=>{put('until',g(a));return ' '});
+     s=s.replace(/\bbefore (?:the )?§D(\d+) /g,(m,a)=>{put('until',addD(g(a),-1));return ' '});
+     s=s.replace(/\b(?:from|starting|starts|start|beginning|begins|as of|effective|on and after) (?:on )?(?:the )?§D(\d+) /g,(m,a)=>{put('from',g(a));return ' '});
+     s=s.replace(/\bafter (?:the )?§D(\d+) /g,(m,a)=>{put('from',addD(g(a),1));return ' '});
+     s=s.replace(/(?:\b(?:on|for) )?(?:the )?§D(\d+) /g,(m,a)=>{if(DT.from||DT.until){dErr=dErr||'Give one set of dates: from a date, until a date, or both.';return ' '}put('from',g(a));put('until',g(a));return ' '});
+     if(!dErr&&DT.from&&DT.until&&DT.from>DT.until)dErr='The end date comes before the start date.';
+     if(!dErr&&DT.until&&DT.until<today())dErr='That date has already passed.';}
     // times: 6am, 6:30 pm, 18:00, noon, midnight
     const T=[],tm=v=>{T.push(v);return ' §t'+(T.length-1)+' '};
     s=s.replace(/(\d{1,2})(?::([0-5]\d))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?![a-z])(?!\s*(?:drivers?|dispatchers?|people|staff|az|dz)\b)/g,(m,h,mi,ap)=>{h=Number(h);if(h<1||h>12)return m;
@@ -775,13 +919,14 @@ function make(ctx){
     const PO=tk.filter(t=>/^§p\d+$/.test(t)).map(t=>PS[Number(t.slice(2))]);tk=tk.map(t=>/^§p\d+$/.test(t)?'§p':t);
     const PW=w=>hk(RW_PEOPLE,w);
     // groups and depots ("night AZ drivers" are people, not the group)
-    const G=[];let gp=false;
+    // groups and depots. "Night AZ drivers" are a kind of driver; "Zenway Night AZ drivers" and "Provincial drivers" are
+    // everyone in that group or depot (§G); any other group is where the rule puts people (§g)
+    const G=[],GA=[];
     {const o=[];for(let i=0;i<tk.length;){let hit=null;
       for(const g of RW_GRP)if(g[0].every((w,j)=>tk[i+j]===w)){hit=g;break}
-      if(hit){const [ph,k]=hit,nx=tk[i+ph.length];
-        if(hk(RW_SHIFT,ph[0])&&PW(nx)){o.push(tk[i]);i++;continue}
-        if(PW(nx))gp=true;
-        G.push(k);o.push('§g');i+=ph.length;continue}
+      if(hit){const [ph,k]=hit;let j=i+ph.length;while(j<tk.length&&(hk(RW_SHIFT,tk[j])||hk(RW_CLS,tk[j])||agWord(tk[j])))j++;
+        if(hk(RW_SHIFT,ph[0])&&PW(tk[j])){o.push(tk[i]);i++;continue}
+        GA.push(k);o.push((PW(tk[j])?'§G':'§g')+(GA.length-1));i+=ph.length;continue}
       o.push(tk[i]);i++}
      tk=o}
     // days, ranges (Mon to Fri) and "except"
@@ -809,12 +954,19 @@ function make(ctx){
           if(hk(RW_SHIFT,b)&&!who.shift){who.shift=RW_SHIFT[b];o.pop();continue}
           if(hk(RW_CLS,b)&&!who.cls){who.cls=RW_CLS[b];o.pop();continue}
           const ag=agWord(b);if(ag&&!who.agency){who.agency=ag;o.pop();continue}
+          if(/^§G\d+$/.test(b)&&!who.grp){who.grp=GA[Number(b.slice(2))];o.pop();continue}
           if(['all','the','our','every','any','of'].includes(b)){o.pop();continue}
           break}
         if(['from','at','with','of'].includes(tk[i+1])&&agWord(tk[i+2])&&!who.agency){who.agency=agWord(tk[i+2]);i+=2}
+        // drivers in Provincial, everyone at Zenway, drivers who work in Kelfield DSD (not "2 AZ drivers in ...": a count)
+        const cnt=o.length&&(/^\d+$/.test(o[o.length-1])||hk(RW_NUM,o[o.length-1])||['ATLEAST','ATMOST'].includes(o[o.length-1]));
+        if(!cnt){let j=i+1;if(tk[j]==='who'&&['work','works'].includes(tk[j+1]))j+=2;
+         if(['in','at','from','for','of'].includes(tk[j])&&/^§[gG]\d+$/.test(tk[j+1]||'')&&!who.grp){who.grp=GA[Number(tk[j+1].slice(2))];i=j+1}}
         WH.push(who);o.push('§w');continue}
       o.push(w)}
      tk=o}
+    for(const t of tk)if(/^§[gG]\d+$/.test(t))G.push(GA[Number(t.slice(2))]);
+    tk=tk.map(t=>/^§[gG]\d+$/.test(t)?'§g':t);
     // counts and hours written as numbers
     const N=[];
     tk=tk.map((w,i)=>{if(/^\d{1,2}(\.\d+)?$/.test(w)){N.push({v:Number(w),i});return '§n'}if(hk(RW_NUM,w)&&!(w==='one'&&tk[i-1]==='no')){N.push({v:RW_NUM[w],i});return '§n'}return w});
@@ -826,22 +978,28 @@ function make(ctx){
     const drive=any(['drives','drive','driving','gets','get','uses','use','has','have','assigned','assign','give','given','keeps','keep']);
     const countIsDays=N.some(n=>['day','days'].includes(tk[n.i+1]));
     // hours: written times first, then bare numbers after at / between / from / to / and
-    const hours=()=>{if(T.length)return T.slice();const o=[];N.forEach(n=>{if(['at','between','from','to','and','till','until','-','§g'].includes(tk[n.i-1])||tk[n.i-1]==='WINDOW')o.push(bareHour(n.v))});return o};
-    const out=list=>{const rules=list.map(cleanRule);if(rules.some(r=>!r))return {err:'This rule does not fit. Check the names, days and numbers.'};
+    const hours=()=>{if(T.length)return T.slice();const o=[];N.forEach(n=>{if(['at','between','from','to','and','till','until','-','§g','before','after','than','by','earliest','latest','starts','start','starting'].includes(tk[n.i-1])||tk[n.i-1]==='WINDOW')o.push(bareHour(n.v))});return o};
+    const out=list=>{const rules=list.map(x=>cleanRule(Object.assign(x,DT.from?{fromDate:DT.from}:{},DT.until?{untilDate:DT.until}:{})));if(rules.some(r=>!r))return {err:'This rule does not fit. Check the names, days and numbers.'};
       return {rules,texts:rules.map(ruleText)}};
     if(AMB.length){const a=AMB[0];return {err:`“${a.v.replace(/ - /g,'-')}” could be ${a.ids.map(nameOf).join(' or ')}. Write the full name.`}}
     if(any(['vacation','vacations','holiday','holidays','sick','leave']))return {err:'Time off on set dates is changed in View Schedule: click the person on that day. Rules here apply every week.'};
-    if(any(['together','same','pair','paired','partner','apart','separate','separately']))return {err:UNS('Keeping two people together or apart')};
+    if(dErr)return {err:dErr};
+    // two or more people: never on the same day, or on the same days
+    const sI=tk.indexOf('same'),sNx=sI>=0?tk[sI+1]:'';
+    if(sI>=0&&['truck','trucks','unit','units','§u'].includes(sNx))return {err:UNS('A rule about sharing a truck')};
+    if(any(['together','apart','separate','separately','pair','paired','partner','partners','whenever'])||(sI>=0&&(!sNx||['day','days','§d','schedule','schedules','time','times'].includes(sNx)))||(hw('when')&&PO.length>1)){
+      const ids=[...new Set(PO)];
+      if(ids.length<2)return {err:'Name two or more people, for example “Sam and Lee never work on the same day”.'};
+      return out([{type:neg||any(['apart','separate','separately'])?'apart':'together',who:{ids}}]);
+    }
     if(/ (every other|alternat\w*|week (?:1|2|one|two)|w1|w2) /.test(' '+s+' '))return {err:'Week 1 and Week 2 days are set in the Roster (Days per week, W1 / W2).'};
     if(any(['pallet','pallets','skids']))return {err:'Truck size rules (straight trucks with enough pallets) go in the Truck size rules table.'};
     if(any(['overtime','hours','hour','hrs']))return {err:UNS('A limit on hours')};
-    if(any(['before','after','earlier','later','latest','earliest'])&&!G.length&&!K.length)return {err:UNS('A start time range for a person')};
     // dispatch desks
     if(K.length){
       const n=N.length?N[0].v:(neg?0:null);
       if(n===null)return {err:'Say how many dispatchers, for example “2 dispatchers on the Kelfield desk”.'};
-      if(dayAny&&D.size<7)return {err:UNS('Dispatch desks on some days only')};
-      return out([{type:'desks',k:K[0],n}]);
+      return out([{type:'desks',k:K[0],n,...(dayAny&&D.size<7?{days:[...D].sort()}:{})}]);
     }
     // a rule for a group: drivers needed, drivers allowed, start window
     const win=hw('WINDOW')||hw('between')||T.length>=2;
@@ -862,9 +1020,8 @@ function make(ctx){
       return out([{type:atmost||(takes&&!atleast&&!needs)?'seatsMax':'seatsMin',g,c,n,days:D.size?[...D]:[0,1,2,3,4,5,6]}]);
     }
     // who the rule is for
-    if(gp)return {err:'Rules cannot pick people by the group they work in yet. Write names, or a kind of driver such as “night AZ drivers”.'};
     let who=null;
-    if(PS.length){if(WH.some(w=>w.shift||w.cls||w.agency))return {err:'Write names, or a kind of people (like night drivers), not both.'};who={ids:[...new Set(PO)]}}
+    if(PS.length){if(WH.some(w=>w.shift||w.cls||w.agency||w.grp))return {err:'Write names, or a kind of people (like night drivers), not both.'};who={ids:[...new Set(PO)]}}
     else if(WH.length){who=Object.assign({},...WH)}
     else{const w={};for(const t of tk){if(hk(RW_SHIFT,t))w.shift=w.shift||RW_SHIFT[t];else if(hk(RW_CLS,t))w.cls=w.cls||RW_CLS[t];else{const a=agWord(t);if(a)w.agency=w.agency||a}}
       if(Object.keys(w).length)who=w}
@@ -880,48 +1037,55 @@ function make(ctx){
       const n=N.find(n=>['day','days'].includes(tk[n.i+1])).v;
       return out([{type:'maxDays',who,n}])}
     // a truck: "drives truck 203", "always gets 203"
-    if(!U.length&&drive){const c=tk.find(t=>uOf(t));if(c)U.push(String(uOf(c).unit))}
+    if(!U.length&&(drive||neg))tk.filter(t=>uOf(t)).forEach(c=>U.push(String(uOf(c).unit)));
     if(U.length){
-      if(neg)return {err:UNS('Keeping someone off a truck')};
+      if(neg)return out([...new Set(U)].map(unit=>({type:'notTruck',who,unit})));
+      if(U.length>1)return {err:'A driver can always drive only one truck. Pick one.'};
       if(!who.ids||who.ids.length!==1)return {err:'A truck rule is for one driver: write their name.'};
       return out([{type:'truck',who,unit:U[0]}])}
     if(UB.length&&(drive||any(['truck','unit','tractor'])))return {err:`There is no truck ${UB[0].toUpperCase()} in Units.`};
     // a start time
     const h=hours();
-    if((startW||T.length)&&dayAny&&D.size<7)return {err:UNS('A start time for some days only')};
     if((startW||T.length)&&!G.length){
-      if(neg)return {err:UNS('A start time someone must not have')};
       if(!h.length)return {err:'Give the start time, for example “starts at 7 AM”.'};
-      if(h.length>1)return {err:UNS('A start window for one person')};
-      return out([{type:'start',who,t:h[0]}])}
+      const some=dayAny&&D.size<7?{days:[...D].sort()}:{};
+      const early=any(['before','earlier','sooner']),late=any(['after','later']);
+      const lo=hw('earliest')||(late&&!neg)||(early&&neg),hi=hw('latest')||(early&&!neg)||(late&&neg);
+      if(h.length>1||lo||hi){
+        if(some.days)return {err:UNS('Start time limits on some days only')};
+        if(h.length>1){if(h[0]>h[1])return {err:'The earliest start comes after the latest one.'};return out([{type:'startRange',who,from:h[0],to:h[1]}])}
+        if(lo&&hi)return {err:'Say “never before” or “never after”, for example “never starts before 7 AM”.'};
+        return out([lo?{type:'startRange',who,from:h[0]}:{type:'startRange',who,to:h[0]}])}
+      if(neg)return {err:'Say “never before” or “never after”, for example “never starts before 7 AM”.'};
+      return out([{type:'start',who,t:h[0],...some}])}
     // a group or depot
     if(G.length){
-      if(dayAny&&D.size<7)return {err:UNS('A group rule for some days only')};
-      const gs=[...new Set(G)];
+      const gs=[...new Set(G)],some=dayAny&&D.size<7?{days:[...D].sort()}:{};
       if(!neg&&gs.length>1)return {err:'Someone can always work in only one group or depot. Pick one.'};
-      return out(gs.map(g=>({type:neg?'notGroup':'group',who,g})))}
+      return out(gs.map(g=>({type:neg?'notGroup':'group',who,g,...some})))}
     // days
+    if(!dayAny&&(DT.from||DT.until)){[0,1,2,3,4,5,6].forEach(d=>D.add(d));dayAny=true}
     if(dayAny){
       if(except&&DX.size&&!neg&&!only)return out([{type:'dayOff',who,days:[...DX].sort()}]);
       if(!D.size)return {err:'No days are left after “except”.'};
       const d=[...D].sort();
       if(neg)return out([{type:'dayOff',who,days:d}]);
       if(only)return out([{type:'onlyDays',who,days:d}]);
-      return {err:'Say “only” or “never”, for example “works only on Mondays” or “never works Fridays”. Making someone work a set day is not a kind of rule the planner knows yet.'};
+      return out([{type:'mustDays',who,days:d}]);
     }
     return {err:'I could not tell what the rule is. Try one of the examples.'};
   }
   // several rules, one per line
   function readRules(text){return String(text||'').split(/\n+/).map(l=>l.trim()).filter(Boolean).map(line=>Object.assign({line},readRule(line)))}
 
-  return {cfg,people,units:unitsAll,agOf,daysFor,stdCfg,stdOn,typedAll,crulesOf,crOf,fRulesOf,cleanRule,ruleText,readRule,readRules,
+  return {cfg,people,units:unitsAll,agOf,daysFor,stdCfg,stdOn,typedAll,crulesOf,crOf,fRulesOf,cleanRule,ruleText,readRule,readRules,ruleEnded,forWeek,dispDay,
     kenP,kenLock,shP,shLock,activeRules,whoOk,ruleP,seatsEff,winEff,dispEff,pRulesEff,runsEff,defGroup,needType,
     base,snapOf,planDays,trucks};
 }
 
-const API={version:'2026-12-17.2',DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
+const API={version:'2026-12-17.3',DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
   DEF_SEATS,DEF_WIN,DSLOTS,DEF_DISP,DEF_RUNS,DEF_PRULES,SH_U,RULE_TYPES,has,ymd,parse,addD,sunOf,fmtT,shOf,dispOf,slotOf,seatsOf,winOf,
-  seatTot,runsOf,runN,withRuns,seatsLessRuns,pRulesOf,palOf,inWin,dLic,canDrive,effCls,seatCls,typesOf,altOf,wkIdx,wkType,make};
+  seatTot,runsOf,runN,withRuns,seatsLessRuns,pRulesOf,palOf,inWin,dLic,canDrive,effCls,seatCls,typesOf,altOf,wkIdx,wkType,fmtDate,MONS,make};
 root.NRVPlanner=API;
 if(typeof module!=='undefined'&&module.exports)module.exports=API;
 })(typeof window!=='undefined'?window:globalThis);
