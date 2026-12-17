@@ -1930,7 +1930,7 @@ function renderDay(){
     const ty=typesOf(r.p).filter(t=>!AZONLY.has(c.grp)||t==='T');const h=d*24+c.t,cur=c.u?String(c.u):'';
     const og=t=>{const L=P.units.filter(u=>u.type===t);return L.length?`<optgroup label="${t==='T'?'Tractors (AZ)':'Straight trucks (DZ)'}">${L.map(u=>{const v=String(u.unit),busy=!freeFor(v,h,r);return `<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(v)} · ${esc(u.depot)}${busy&&v!==cur?' · in use':''}${P.SH&&v===SH_U&&r.p.id!==P.SH.id&&!P.SH.away[d]?' · '+esc(P.SH.name.split(' ')[0])+"'s":''}</option>`}).join('')}</optgroup>`:''};
     const extra=cur&&!P.units.some(u=>String(u.unit)===cur&&ty.includes(u.type))?`<option value="${esc(cur)}" selected>${esc(cur)}</option>`:'';
-    return `<select class="usel${c.type==='T'?' T':''}${c.clash||c.nounit||c.rsvW?' bad':''}" data-us="1" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc('Unit for '+r.p.name+' on '+DAYF[d])}"><option value="" ${cur?'':'selected'}>${cur?'Auto':'No unit'}</option>${extra}${ty.map(og).join('')}</select>`;
+    return `<select class="usel${c.type==='T'?' T':''}${c.clash||c.nounit||c.rsvW?' bad':''}" data-us="1" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc('Unit for '+r.p.name+' on '+DAYF[d])}"><option value="" ${cur?'':'selected'}>${cur?'Auto':'No unit'}</option>${extra}${ty.map(og).join('')}${cur&&P.units.some(u=>String(u.unit)===cur)?`<optgroup label="Truck problem"><option value="__oos">Move ${esc(cur)} to Out of Service</option></optgroup>`:''}</select>`;
   };
   const li=({r,c})=>`<li class="s-${shOf(c.t)}${c.o?' ed':''}${c.clash||c.nounit||c.rsvW?' bad':''}" draggable="true" tabindex="0" data-k="b${esc(r.p.id)}" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc(`${r.p.name}, ${fmtR(c.t)}, truck ${c.u||'none'} at ${DEPN[c.dep]||c.dep}. Drag to move, or press Enter to edit.`)}">`
       +`<span class="t">${fmtT(c.t)}<small>to ${fmtT(c.t+12)}</small></span><span class="n">${esc(r.p.name)}<small>${esc(clsOf(r,c))}</small>${c.run?`<button type="button" class="runn" data-runpick="${esc(c.run.id)}" data-d="${d}" title="Pick who does this run">★ ${esc(c.run.note||'Special run')}</button>`:''}${r.worked>r.days?`<b class="ovd" title="${esc(`${r.p.name} is booked ${r.worked} days this week; their regular week is ${r.days}`)}">⚠ ${r.worked}/${r.days} days</b>`:`<span class="wdn" title="${esc(`${r.p.name} works ${r.worked} of a usual ${r.days} days this week`)}">${r.worked} day${r.worked===1?'':'s'}</span>`}</span><span class="uc">${uDrop(r,c)}<span class="ut">Truck at ${dtag(c.dep)}</span></span>`
@@ -3287,6 +3287,18 @@ board.addEventListener('change',async e=>{
   if(!canEdit()){toast(S.canWrite?'Still loading. Try again in a moment.':'You can view this schedule but not change it.');render();return}
   const pid=s.dataset.p,d=Number(s.dataset.d),r=S.P.R[pid];if(!r)return;
   const c=r.cells[d],v=s.value;
+  // "Move to Out of Service": the truck goes out of service everywhere and the driver gets another one (Undo puts both back)
+  if(v==='__oos'){
+    const un=String(c.u||''),U=S.units.find(x=>String(x.unit)===un);if(!U){render();return}
+    const grp=[{col:'units',id:U.id,prev:{active:U.active!==false}}];
+    if(!await patch('units',U.id,{active:false}))return;
+    if(c.o&&String(c.o.u||'')===un){// it was picked by hand: back to Auto so the planner finds another truck
+      grp.push({week:S.week,pid,d,prev:{...c.o}});
+      await put('ov',S.week+'_'+pid+'_'+d,{...c.o,u:'',dep:'',at:stamp()});
+    }
+    S.undo.push(grp);if(S.undo.length>40)S.undo.shift();UW=Date.now()+5000;
+    const nc=S.P&&S.P.R[pid]&&S.P.R[pid].cells[d],nu=nc&&nc.u?String(nc.u):'';
+    toast(`Unit ${un} is out of service. ${r.p.name} ${nu?'is now on '+nu:'has no truck yet'} for ${DAYF[d]}`);return}
   const o=c.o?{...c.o}:{week:S.week,pid,d,st:'W',t:null,u:'',dep:'',grp:'',wf:'',role:c.role,note:'',cover:''};
   o.u=v;o.dep='';o.at=stamp();
   if(await apply([{pid,d,data:o}])){const nc=S.P&&S.P.R[pid]&&S.P.R[pid].cells[d],busy=v&&nc&&nc.clash;toast(v?`${r.p.name} is on ${v} for ${DAYF[d]}${busy?'. Heads up: '+v+' is also booked within 12 hours, so it is flagged.':''}`:`${r.p.name}'s unit for ${DAYF[d]} is back to Auto`)}
