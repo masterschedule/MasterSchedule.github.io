@@ -797,8 +797,10 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
 .spl li{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:7px;font-size:13px}
 .spl li:hover{background:var(--off)}
 .spl li small{color:var(--mut);font-size:12px}
-.spl .ins{font-size:12px;color:var(--mut)}
-.spl .oos{font-size:12px;font-weight:800;color:var(--bad)}
+.spl .svc{font:inherit;font-size:12px;background:transparent;border:1px solid transparent;border-radius:6px;padding:2px 8px;cursor:pointer;min-height:26px}
+.spl .svc:hover{border-color:currentColor}
+.spl .ins{color:var(--mut)}
+.spl .oos{font-weight:800;color:var(--bad)}
 .spl li.out .u{opacity:.5;text-decoration:line-through}
 /* View Schedule bottom: agency cards and the SCHEDULE card centred on the page */
 .agc{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start}
@@ -1810,7 +1812,7 @@ async function apply(ch){
 }
 async function undo(){
   UW=0;const g=S.undo.pop();updUndo();if(!g)return;
-  for(const x of g)await put('ov',x.week+'_'+x.pid+'_'+x.d,x.prev);
+  for(const x of g){if(x.col==='units'){await patch('units',x.id,x.prev);continue}await put('ov',x.week+'_'+x.pid+'_'+x.d,x.prev)}
   toast('Undone');
 }
 function updUndo(){}// Undo now lives only in the pop-up after a change
@@ -1965,7 +1967,7 @@ function spareUnits(d){
 // View Schedule: Spare Units card under Provincial
 function spareCard(d){
   const L=spareUnits(d),inS=L.filter(x=>!x.out).length;
-  const grp=(t,lab)=>{const G=L.filter(x=>x.u.type===t);return G.length?`<h4>${lab}<span class="cl">${G.length}</span></h4><ul class="spl">${G.map(({u,out})=>`<li class="${out?'out':''}"><span class="u ${t==='T'?'T':''}">${esc(u.unit)}</span>${DEPS.includes(u.depot)?`<i class="d d-${u.depot}">${u.depot}</i>`:`<small>${esc(u.depot||'')}</small>`}${u.type==='S'&&has(u.pallets)?`<small>${esc(u.pallets)} pal</small>`:''}<span class="sp"></span>${out?'<b class="oos">Out of service</b>':'<span class="ins">In service</span>'}</li>`).join('')}</ul>`:''};
+  const grp=(t,lab)=>{const G=L.filter(x=>x.u.type===t);return G.length?`<h4>${lab}<span class="cl">${G.length}</span></h4><ul class="spl">${G.map(({u,out})=>`<li class="${out?'out':''}"><span class="u ${t==='T'?'T':''}">${esc(u.unit)}</span>${DEPS.includes(u.depot)?`<i class="d d-${u.depot}">${u.depot}</i>`:`<small>${esc(u.depot||'')}</small>`}${u.type==='S'&&has(u.pallets)?`<small>${esc(u.pallets)} pal</small>`:''}<span class="sp"></span><button type="button" class="svc ${out?'oos':'ins'}" data-svc="${esc(u.id)}" title="${esc('Click to mark unit '+u.unit+(out?' in service':' out of service'))}">${out?'Out of service':'In service'}</button></li>`).join('')}</ul>`:''};
   return `<div class="dcol spare"><h3>Spare Units<small>${inS} ready${L.length-inS?` · ${L.length-inS} out`:''}</small></h3>${L.length?grp('T','Tractors')+grp('S','Straight trucks'):'<p class="none">Every unit is in use today.</p>'}</div>`;
 }
 // special run on View Schedule: click the ★ run name (or "no driver yet") to pick who does it that day. The picked
@@ -3303,6 +3305,13 @@ document.querySelector('main').addEventListener('click',async e=>{
   if(rmb)return removeDay(rmb.dataset.p,Number(rmb.dataset.d));
   if(e.target.closest('#board select'))return;// the unit dropdown on a driver card
   const rp=e.target.closest('#board [data-runpick]');if(rp)return openRunPick(rp.dataset.runpick,Number(rp.dataset.d));
+  // Spare Units: click the status to switch a unit between in service and out of service (Undo in the pop-up)
+  const sv=e.target.closest('#board [data-svc]');if(sv){
+    const u=S.units.find(x=>x.id===sv.dataset.svc);if(!u)return;
+    if(!canEdit()){toast(S.canWrite?'Still loading. Try again in a moment.':'You can view this schedule but not change it.');return}
+    const was=u.active!==false;
+    if(await patch('units',u.id,{active:!was})){S.undo.push([{col:'units',id:u.id,prev:{active:was}}]);if(S.undo.length>40)S.undo.shift();UW=Date.now()+5000;toast(`Unit ${u.unit} is now ${was?'out of service':'in service'}`)}
+    return}
   const li=e.target.closest('#board li[data-p]');
   if(li)return openCell(li.dataset.p,Number(li.dataset.d));
   // SCHEDULE card: Email copies the Day table, then the link opens Outlook to paste it into
