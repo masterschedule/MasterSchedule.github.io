@@ -22,6 +22,11 @@ const inject = '<head>\n' +
 const BOOT = '\nboot();\n}\n</script>';
 if (html.split(BOOT).length !== 2) { console.error('Could not find the end of the app script'); process.exit(1); }
 html = html.replace(BOOT, '\nwindow.__nrv={get S(){return S},fmtT,GM,DAYF,getRestore:()=>restoreBackup,setRestore:f=>{restoreBackup=f}};' + BOOT);
+// The planner (src/planner.js) goes into the page itself, so the page and its planner are always the same version.
+const PLAN_TAG = '<script src="../MasterSchedule.github.io/src/planner.js" data-planner></script>';
+if (html.split(PLAN_TAG).length !== 2) { console.error('Could not find the planner script tag'); process.exit(1); }
+const planner = fs.readFileSync(path.join(root, 'src', 'planner.js'), 'utf8').replace(/\r\n/g, '\n');
+html = html.replace(PLAN_TAG, () => '<script>\n' + planner + '\n</script>');
 const i = html.indexOf('<head>');
 if (i < 0) { console.error('No <head> in source'); process.exit(1); }
 html = html.slice(0, i) + inject + html.slice(i + 6);
