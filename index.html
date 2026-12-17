@@ -1940,7 +1940,7 @@ function renderDay(){
     return dep==='ZEN'?`<div class="dstack">${card}${dspCards}</div>`:dep==='PRO'?`<div class="dstack">${card}${spareCard(d)}</div>`:card}).join('')+'</div>';
   h+=`<div class="away"><div class="S"><b>Sick (${away.S.length})</b>${away.S.map(({r,c})=>esc(r.p.name)+(c.covered?' – cover '+esc(P.R[c.cover].p.name):c.base?' – needs cover':'')).join('<br>')||'None'}</div>`
    +`<div class="V"><b>Vacation (${away.V.length})</b>${away.V.map(({r})=>esc(r.p.name)).join('<br>')||'None'}</div>`
-   +`<div><b>Off (${away.O.length})</b>${away.O.map(({r})=>esc(r.p.name)).join(', ')||'None'}</div></div>`;
+   +`<div><b>Off (${away.O.length})</b>${away.O.map(({r})=>esc(r.p.name)).join('<br>')||'None'}</div></div>`;
   h+=renderAgencies(d);
   $('board').innerHTML=h;
 }
