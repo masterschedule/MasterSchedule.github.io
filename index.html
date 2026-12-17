@@ -38,13 +38,23 @@
     return b.commit().then(function(){if(op==='delete')delete cache[key];else cache[key]=after},fixErr);
   }
   var remember=function(col,s){s.docChanges().forEach(function(c){var k=col+'/'+c.doc.id;if(c.type==='removed')delete cache[k];else cache[k]=c.doc.data()});return s};
+  // The app waits for a snapshot that came from the server. When the server only confirms what the browser
+  // already held, Firestore sends that confirmation as a metadata-only event, so listen for those too and
+  // pass one on only when it turns "from cache" into "from the server" (otherwise the page stayed "Still loading").
+  function listen(q,col,cb,err){
+    var wasCache=true,first=true;
+    return q.onSnapshot({includeMetadataChanges:true},function(s){
+      var fromCache=s.metadata.fromCache,changed=s.docChanges().length>0;
+      if(first||changed||(wasCache&&!fromCache)){first=false;wasCache=fromCache;cb(remember(col,s))}
+    },err);
+  }
   function coll(col){
     var c=fs.collection(col);
     return {
       doc:function(id){return {set:function(d){return write(col,id,'set',d)},update:function(f){return write(col,id,'update',f)},delete:function(){return write(col,id,'delete')}}},
-      where:function(f,op,v){return {onSnapshot:function(cb,err){return c.where(f,op,v).onSnapshot(function(s){cb(remember(col,s))},err)}}},
+      where:function(f,op,v){return {onSnapshot:function(cb,err){return listen(c.where(f,op,v),col,cb,err)}}},
       get:function(){return c.get().then(function(s){s.docs.forEach(function(d){cache[col+'/'+d.id]=d.data()});return s},fixErr)},
-      onSnapshot:function(cb,err){return c.onSnapshot(function(s){cb(remember(col,s))},err)}
+      onSnapshot:function(cb,err){return listen(c,col,cb,err)}
     };
   }
   var db={collection:coll,doc:function(p){var a=p.split('/'),col=a[0],id=a[1],r=fs.doc(p);return {
