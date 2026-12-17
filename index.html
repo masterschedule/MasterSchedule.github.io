@@ -1755,10 +1755,11 @@ function errText(e){
 }
 function queueWrite(key,job){
   SV.pend++;saveState();
+  const mine=PEND[key];// a later change to the same record replaces this; keep it until its own save is done
   const run=async()=>{
     let last=null;
     for(let i=0;i<4;i++){
-      try{await job();delete PEND[key];return true}
+      try{await job();if(PEND[key]===mine)delete PEND[key];return true}
       catch(e){last=e;const c=e&&e.code;if(c==='invalid_argument'||c==='permission_denied'||c==='not_granted'){S.canWrite=false;break}await sleep(600*(i+1))}
     }
     SV.err=errText(last);SV.failed.push({key,job});
