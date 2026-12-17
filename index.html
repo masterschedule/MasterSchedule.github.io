@@ -1043,6 +1043,7 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
 .ce:hover{box-shadow:0 2px 8px rgb(0 0 0/.22);filter:brightness(1.07)}
 .cmore{position:relative;z-index:1;margin:0 4px;padding:0 6px;border:0;border-radius:6px;background:transparent;font-size:12px;font-weight:800;color:var(--mut);text-align:left;white-space:nowrap}
 .cmore:hover{background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink)}
+.ce.hand{background:repeating-linear-gradient(135deg,var(--cc) 0 7px,color-mix(in srgb,var(--cc) 72%,var(--card)) 7px 14px)}
 .calg.seling .ce,.calg.seling .cmore{pointer-events:none}
 .calday{list-style:none;margin:0;padding:0;display:grid;gap:10px}.calday li{display:grid;gap:2px}
 .calday .ce{margin:0;height:32px;line-height:32px;font-size:15px}.calday li>span{font-size:13px;color:var(--mut)}
@@ -2409,7 +2410,7 @@ const today=new Date();
 const curWeek=ymd(sunOf(today));
 const S={people:[],units:[],cfg:{},ov:{},lov:{},week:curWeek<ANCHOR?ANCHOR:curWeek,view:'view',day:0,q:'',fc:'',fd:'',undo:[],
   ready:{p:false,u:false,o:false},canWrite:true,local:false,P:null,snaps:{},
-  cal:[],ovLW:{},calM:ymd(today).slice(0,7),calF:{V:true,S:true,R:true},calWho:''};// cal: time off from the Calendar tab; ovLW: last week's changes by hand
+  cal:[],hov:[],ovLW:{},calM:ymd(today).slice(0,7),calF:{V:true,S:true,R:true},calWho:''};// cal: time off from the Calendar tab; ovLW: last week's changes by hand
 let db=null,unOv=null,unLw=null,ldTimer=0,rq=0;
 
 function status(t){$('status').textContent=t}
@@ -2601,7 +2602,7 @@ function localApply(col,id,data){
   render();
 }
 const lovOf=w=>{const m={};for(const v of Object.values(S.lov))if(v.week===w)m[v.pid+'_'+v.d]=v;return m};
-function syncLocalOv(){S.ov=lovOf(S.week);S.ovLW=lovOf(ymd(addD(parse(S.week),-7)))}
+function syncLocalOv(){S.hov=Object.values(S.lov);S.ov=lovOf(S.week);S.ovLW=lovOf(ymd(addD(parse(S.week),-7)))}
 const canEdit=()=>S.local||(db&&S.ready.p&&S.ready.u&&S.ready.o&&S.canWrite);
 const SV={pend:0,err:'',chain:{},failed:[]};
 // pending local changes win over older snapshots until the server has them
@@ -3668,6 +3669,32 @@ const calRaw=e=>{const x={};for(const [k,v] of Object.entries(e||{}))if(k!=='id'
 const dOk=s=>/^\d{4}-\d\d-\d\d$/.test(s||'')&&!isNaN(parse(s))&&ymd(parse(s))===s;
 const calOk=e=>!!(e&&CALN[e.type]&&dOk(e.from)&&dOk(e.to)&&e.from<=e.to);
 const calShown=e=>calOk(e)&&S.calF[e.type]&&(!S.calWho||e.pid===S.calWho);
+// vacation and sick days set by hand (View Schedule, Week At A Glance) that no Calendar entry covers: shown too, striped
+// (user asked, Dec 2026). Consecutive days of one person and type make one bar; its id is "hand_<pid>_<first day>".
+function handItems(){
+  const m={};for(const o of S.hov)if(o&&o.week&&has(o.pid))m[o.week+'_'+o.pid+'_'+o.d]=o;
+  for(const [k,o] of Object.entries(S.ov)){const key=S.week+'_'+k;if(o&&(o.st==='S'||o.st==='V'))m[key]=o;else delete m[key]}
+  const days=[];for(const o of Object.values(m)){if(o.st!=='S'&&o.st!=='V')continue;if(o.cal&&o.st===o.calSt)continue;
+    const dt=ymd(addD(parse(o.week),Number(o.d)));if(S.cal.some(e=>e.pid===o.pid&&e.from<=dt&&dt<=e.to))continue;
+    days.push({pid:o.pid,type:o.st,dt,note:o.note||''})}
+  days.sort((a,b)=>a.pid.localeCompare(b.pid)||a.type.localeCompare(b.type)||a.dt.localeCompare(b.dt));
+  const out=[];for(const x of days){const l=out[out.length-1];
+    if(l&&l.pid===x.pid&&l.type===x.type&&ymd(addD(parse(l.to),1))===x.dt){l.to=x.dt;if(x.note&&!l.note.includes(x.note))l.note=(l.note?l.note+'; ':'')+x.note}
+    else out.push({id:'hand_'+x.pid+'_'+x.dt,hand:true,pid:x.pid,type:x.type,from:x.dt,to:x.dt,note:x.note})}
+  return out;
+}
+const calItems=()=>S.cal.concat(handItems());
+function openHand(h){
+  openDlg(`<div class="dh"><h2>${esc(calName(h))}</h2><p>${CALN[h.type]}, ${esc(calSpan(h.from,h.to))}${h.note?' · '+esc(h.note):''}</p></div>
+    <div class="dbd"><p class="calh2">Set by hand on View Schedule or Week At A Glance, not a Calendar entry. Change these days there, or make them a Calendar entry.</p></div>
+    <div class="dft"><button class="btn" type="button" data-goday="${h.from}">Open View Schedule</button><span class="sp"></span><button class="btn" type="button" data-x="close">Close</button>${canEdit()?'<button class="btn p" type="submit">Make it a Calendar entry</button>':''}</div>`,async()=>{
+    if(!canEdit()){roMsg();return false}
+    const p=S.people.find(x=>x.id===h.pid),id='cal_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    const data={kind:'cal',pid:h.pid,name:p?p.name:'',type:h.type,from:h.from,to:h.to,note:h.note.slice(0,80),at:stamp(),ts:Date.now()};
+    if(!await put('config',id,data))return false;
+    S.undo.push([{col:'config',id,prev:null}]);if(S.undo.length>40)S.undo.shift();UW=Date.now()+5000;
+    toast(`${data.name}: ${CALN[h.type].toLowerCase()} ${calSpan(h.from,h.to)} is now a Calendar entry. Press Undo to take it back.`);return true});
+}
 const roMsg=()=>toast(S.canWrite?'Still loading. Try again in a moment.':'You can view this schedule but not change it.');
 
 function renderCal(){
@@ -3675,8 +3702,8 @@ function renderCal(){
   const [y,m]=S.calM.split('-').map(Number),first=new Date(y,m-1,1),last=new Date(y,m,0),start=sunOf(first);
   const rows=Math.ceil((first.getDay()+last.getDate())/7),tdy=ymd(today),mA=ymd(first),mB=ymd(last);
   const L=PHQ.matches?3:4;// bars a week row shows before "+ more"
-  const vis=S.cal.filter(calShown);
-  const inM=S.cal.filter(e=>calOk(e)&&e.to>=mA&&e.from<=mB&&(!S.calWho||e.pid===S.calWho));
+  const ALL=calItems(),vis=ALL.filter(calShown);
+  const inM=ALL.filter(e=>calOk(e)&&e.to>=mA&&e.from<=mB&&(!S.calWho||e.pid===S.calWho));
   const ppl=S.people.filter(p=>p.active!==false&&p.name).sort((a,b)=>a.name.localeCompare(b.name));
   const who=S.calWho&&!ppl.some(p=>p.id===S.calWho)?`<option value="${esc(S.calWho)}" selected>${esc(calName({pid:S.calWho}))}</option>`:'';
   let h=`<div class="calbar">
@@ -3702,8 +3729,8 @@ function renderCal(){
     h+=`<div class="cw">`+ds.map((s,d)=>{const x=parse(s),out=x.getMonth()!==m-1,isT=s===tdy;
       return `<div class="cd${out?' out':''}${isT?' tdy':''}" data-date="${s}" style="grid-column:${d+1}"><button type="button" class="cdn" data-goday="${s}" title="Open View Schedule for ${DAYF[d]}, ${fmtMD(s)}" aria-label="${DAYF[d]}, ${fmtMD(s)}${isT?', today':''}: open View Schedule">${x.getDate()===1?MON[x.getMonth()]+' 1':x.getDate()}</button></div>`}).join('');
     for(const x of it){if(x.k>=lim)continue;const e=x.e,n=calLen(e.from,e.to),nm=calName(e),cl=e.from<ds[0],cr=e.to>ds[6];
-      const tip=`${nm} · ${CALN[e.type]} · ${calSpan(e.from,e.to)}${n>1?' ('+n+' days)':''}${e.note?' · '+e.note:''}`;
-      h+=`<button type="button" class="ce t-${e.type}${cl?' cl':''}${cr?' cr':''}" data-cal="${esc(e.id)}" style="grid-column:${x.s+1}/${x.t+2};grid-row:${x.k+2}" title="${esc(tip)}" aria-label="${esc(tip)}">${esc(nm)}${x.t>x.s||!cl?`<small>${CALS[e.type]}</small>`:''}</button>`}
+      const tip=`${nm} · ${CALN[e.type]} · ${calSpan(e.from,e.to)}${n>1?' ('+n+' days)':''}${e.note?' · '+e.note:''}${e.hand?' · set by hand on View Schedule':''}`;
+      h+=`<button type="button" class="ce t-${e.type}${e.hand?' hand':''}${cl?' cl':''}${cr?' cr':''}" data-cal="${esc(e.id)}" style="grid-column:${x.s+1}/${x.t+2};grid-row:${x.k+2}" title="${esc(tip)}" aria-label="${esc(tip)}">${esc(nm)}${x.t>x.s||!cl?`<small>${CALS[e.type]}${e.hand?' · by hand':''}</small>`:''}</button>`}
     for(let d=0;d<7;d++){const n=it.filter(x=>x.k>=lim&&x.s<=d&&d<=x.t).length;
       if(n)h+=`<button type="button" class="cmore" data-calday="${ds[d]}" style="grid-column:${d+1};grid-row:${lim+2}" title="Everyone off on ${DAYF[d]}, ${fmtMD(ds[d])}">+${n} more</button>`}
     h+=`</div>`;
@@ -3715,10 +3742,10 @@ function renderCal(){
 function calGoDay(s){const x=parse(s);setWeek(ymd(sunOf(x)));S.day=x.getDay();keepUi();if(location.hash!=='#view')location.hash='view';else render()}
 // everyone off on one day ("+ more")
 function openCalDay(s){
-  const L=S.cal.filter(e=>calShown(e)&&e.from<=s&&s<=e.to).sort((a,b)=>'VSR'.indexOf(a.type)-'VSR'.indexOf(b.type)||calName(a).localeCompare(calName(b)));
+  const L=calItems().filter(e=>calShown(e)&&e.from<=s&&s<=e.to).sort((a,b)=>'VSR'.indexOf(a.type)-'VSR'.indexOf(b.type)||calName(a).localeCompare(calName(b)));
   const x=parse(s);
   openDlg(`<div class="dh"><h2>${DAYF[x.getDay()]}, ${fmtMD(s)}, ${x.getFullYear()}</h2><p>${L.length} ${L.length===1?'person':'people'} with time off</p></div>
-    <div class="dbd"><ul class="calday">${L.map(e=>`<li><button type="button" class="ce t-${e.type}" data-cal="${esc(e.id)}">${esc(calName(e))}<small>${CALS[e.type]}</small></button><span>${esc(calSpan(e.from,e.to))}${e.note?' · '+esc(e.note):''}</span></li>`).join('')}</ul></div>
+    <div class="dbd"><ul class="calday">${L.map(e=>`<li><button type="button" class="ce t-${e.type}${e.hand?' hand':''}" data-cal="${esc(e.id)}">${esc(calName(e))}<small>${CALS[e.type]}${e.hand?' · by hand':''}</small></button><span>${esc(calSpan(e.from,e.to))}${e.note?' · '+esc(e.note):''}</span></li>`).join('')}</ul></div>
     <div class="dft"><button class="btn" type="button" data-goday="${s}">Open View Schedule</button><span class="sp"></span>${canEdit()?`<button class="btn" type="button" data-caladd="${s}">Add time off</button>`:''}<button class="btn p" type="button" data-x="close">Close</button></div>`,null);
 }
 // add (e = null) or change one entry
@@ -3810,14 +3837,14 @@ function openCalEntry(e,from,to){
     if(t.id==='caltd'){const m=ymd(today).slice(0,7);if(m!==S.calM){S.calM=m;render()}return}
     if(t.dataset.cm){const [y,m]=S.calM.split('-').map(Number),x=new Date(y,m-1+Number(t.dataset.cm),1);S.calM=ymd(x).slice(0,7);return render()}
     if(t.dataset.cf){const k=t.dataset.cf;S.calF[k]=!S.calF[k];return render()}
-    if(t.dataset.cal){const x=S.cal.find(y=>y.id===t.dataset.cal);if(x)openCalEntry(x);return}
+    if(t.dataset.cal){const x=calItems().find(y=>y.id===t.dataset.cal);if(x)(x.hand?openHand:openCalEntry)(x);return}
     if(t.dataset.calday)return openCalDay(t.dataset.calday);
     if(t.dataset.goday)return calGoDay(t.dataset.goday);
   });
   host.addEventListener('change',e=>{if(e.target.id==='calwho'){S.calWho=e.target.value;render()}});
   // inside the "+ more" box
   df.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
-    if(t.dataset.cal&&!t.closest('.cw')){const x=S.cal.find(y=>y.id===t.dataset.cal);if(x){e.preventDefault();dlg.close();openCalEntry(x)}return}
+    if(t.dataset.cal&&!t.closest('.cw')){const x=calItems().find(y=>y.id===t.dataset.cal);if(x){e.preventDefault();dlg.close();(x.hand?openHand:openCalEntry)(x)}return}
     if(t.dataset.goday){e.preventDefault();dlg.close();return calGoDay(t.dataset.goday)}
     if(t.dataset.caladd){e.preventDefault();if(!canEdit())return roMsg();dlg.close();return openCalEntry(null,t.dataset.caladd,t.dataset.caladd)}
   });
@@ -4598,6 +4625,8 @@ async function boot(){
   db.collection('people').onSnapshot(s=>{S.people=overlay('people',s.docs.map(x=>({...x.data(),id:x.id})));if(!s.metadata.fromCache)S.ready.p=true;onData()},fail);
   db.collection('units').onSnapshot(s=>{S.units=overlay('units',s.docs.map(x=>{const v=x.data();return {...v,unit:String(v.unit??x.id),id:x.id}}));if(!s.metadata.fromCache)S.ready.u=true;onData()},fail);
   db.collection('wk').onSnapshot(s=>{const m={};s.docs.forEach(x=>{const v=x.data();if(v&&v.rows)m[x.id]=v});for(const [k,v] of Object.entries(PEND))if(k.startsWith('wk/')){if(v.data)m[k.slice(3)]=v.data;else delete m[k.slice(3)]}S.snaps=m;render()},()=>{});
+  // vacation and sick days set by hand, all weeks: shown on the Calendar too
+  db.collection('ov').where('st','in',['S','V']).onSnapshot(s=>{S.hov=s.docs.map(x=>x.data());render()},()=>{});
   // time off from the Calendar tab: config docs "cal_…" (kind 'cal')
   db.collection('config').where('kind','==','cal').onSnapshot(s=>{const L=s.docs.map(x=>({...x.data(),id:x.id}));
     for(const [k,v] of Object.entries(PEND)){if(!k.startsWith('config/cal_'))continue;const id=k.slice(7),i=L.findIndex(x=>x.id===id);
