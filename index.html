@@ -199,15 +199,18 @@
   var DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   function val(k,v){if(v==null||v==='')return '–';if(k==='off'&&Array.isArray(v))return v.length?v.map(function(i){return DN[i]||i}).join(', '):'none';if(k==='start'&&typeof v==='number')return hour(v);
     if(Array.isArray(v))return v.join(' / ');if(typeof v==='boolean')return v?'yes':'no';if(typeof v==='object')return '…';return String(v)}
+  function stab(v){return JSON.stringify(v,function(_,o){return o&&typeof o==='object'&&!Array.isArray(o)?Object.keys(o).sort().reduce(function(r,q){r[q]=o[q];return r},{}):o})}
+  function same(x,y){return stab(x)===stab(y)}
   function diff(a,b,keysOnly){a=a||{};b=b||{};var ks={};Object.keys(a).concat(Object.keys(b)).forEach(function(k){if(k.charAt(0)!=='_'&&k!=='id')ks[k]=1});
-    return Object.keys(ks).filter(function(k){return JSON.stringify(a[k])!==JSON.stringify(b[k])}).map(function(k){return keysOnly?(LBL[k]||k):(LBL[k]||k)+' '+val(k,a[k])+' → '+val(k,b[k])})}
+    // compare values with their fields in a fixed order: Firestore can hand back the same Settings in another order
+    return Object.keys(ks).filter(function(k){return !same(a[k],b[k])}).map(function(k){return keysOnly?(LBL[k]||k):(LBL[k]||k)+' '+val(k,a[k])+' → '+val(k,b[k])})}
   function cell(o){if(!o)return 'back to the plan';var s=o.st;
     if(s==='W'){var t=o.role==='dispatch'?'dispatching'+(o.dep?' at '+o.dep:''):'working';if(o.t!=null&&o.t!=='')t+=' from '+hour(o.t);if(o.grp)t+=', '+grp(o.grp);if(o.u)t+=', truck '+o.u;if(o.run)t+=', special run';if(o.note)t+=' ('+o.note+')';return t}
     if(s==='O')return 'off';if(s==='S')return 'sick'+(o.cover?', covered by '+personName(o.cover):'');if(s==='V')return 'on vacation';return s||'changed'}
   // added planner rules (Settings, Planner form): the rules added or removed, in the planner's own words
   function ruleDiff(b,a){
     var A=(b&&Array.isArray(b.frules))?b.frules:[],B=(a&&Array.isArray(a.frules))?a.frules:[];
-    if(JSON.stringify(A)===JSON.stringify(B)||!window.NRVPlanner)return null;
+    if(same(A,B)||!window.NRVPlanner)return null;
     var col=function(c){return Object.keys(cache).filter(function(k){return k.indexOf(c+'/')===0}).map(function(k){var x=Object.assign({},cache[k]);x.id=k.slice(c.length+1);if(c==='units')x.unit=String(x.unit==null?x.id:x.unit);return x})};
     var X=window.NRVPlanner.make({people:col('people'),units:col('units'),cfg:{}}),key=function(x){return (x&&x.id)||JSON.stringify(x)};
     var ka=A.map(key),kb=B.map(key),out=[];
@@ -583,7 +586,7 @@ ol.rules{margin:4px 0 12px;padding-left:22px;line-height:1.55}ol.rules li{margin
 .rfprev{flex:1;min-width:220px;font-size:14px;color:var(--mut)}.rfprev.ok{color:var(--ink);font-weight:600}
 .psub{font-size:15px;margin:16px 0 4px}.rh.plan{border-top:2px solid var(--line);padding-top:14px;margin-top:18px}
 .xrow{display:flex;gap:8px;align-items:center}.xrow input{flex:1;min-width:0}
-ol.std li.sr,ul.gone li{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 10px}.srt{flex:1;min-width:240px}.srb{display:inline-flex;gap:6px;flex-wrap:wrap}
+ol.std li.sr,ol.fr li.sr,ol.xr li.sr,ul.gone li{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 10px}.srt{flex:1;min-width:240px}.srb{display:inline-flex;gap:6px;flex-wrap:wrap}
 li.sr .rst{flex-basis:100%;margin:0 0 4px}li.sr.ed{display:block}.was{color:var(--mut);text-decoration:line-through}
 .bi{font-size:12px;color:var(--mut);border:1px dashed var(--line);border-radius:999px;padding:2px 8px;white-space:nowrap}
 ul.gone{padding-left:22px;margin:4px 0 12px;color:var(--mut)}.flash{outline:3px solid var(--warn,#e0a100);outline-offset:4px;border-radius:6px;transition:outline-color .4s}

@@ -192,15 +192,18 @@
   var DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   function val(k,v){if(v==null||v==='')return '–';if(k==='off'&&Array.isArray(v))return v.length?v.map(function(i){return DN[i]||i}).join(', '):'none';if(k==='start'&&typeof v==='number')return hour(v);
     if(Array.isArray(v))return v.join(' / ');if(typeof v==='boolean')return v?'yes':'no';if(typeof v==='object')return '…';return String(v)}
+  function stab(v){return JSON.stringify(v,function(_,o){return o&&typeof o==='object'&&!Array.isArray(o)?Object.keys(o).sort().reduce(function(r,q){r[q]=o[q];return r},{}):o})}
+  function same(x,y){return stab(x)===stab(y)}
   function diff(a,b,keysOnly){a=a||{};b=b||{};var ks={};Object.keys(a).concat(Object.keys(b)).forEach(function(k){if(k.charAt(0)!=='_'&&k!=='id')ks[k]=1});
-    return Object.keys(ks).filter(function(k){return JSON.stringify(a[k])!==JSON.stringify(b[k])}).map(function(k){return keysOnly?(LBL[k]||k):(LBL[k]||k)+' '+val(k,a[k])+' → '+val(k,b[k])})}
+    // compare values with their fields in a fixed order: Firestore can hand back the same Settings in another order
+    return Object.keys(ks).filter(function(k){return !same(a[k],b[k])}).map(function(k){return keysOnly?(LBL[k]||k):(LBL[k]||k)+' '+val(k,a[k])+' → '+val(k,b[k])})}
   function cell(o){if(!o)return 'back to the plan';var s=o.st;
     if(s==='W'){var t=o.role==='dispatch'?'dispatching'+(o.dep?' at '+o.dep:''):'working';if(o.t!=null&&o.t!=='')t+=' from '+hour(o.t);if(o.grp)t+=', '+grp(o.grp);if(o.u)t+=', truck '+o.u;if(o.run)t+=', special run';if(o.note)t+=' ('+o.note+')';return t}
     if(s==='O')return 'off';if(s==='S')return 'sick'+(o.cover?', covered by '+personName(o.cover):'');if(s==='V')return 'on vacation';return s||'changed'}
   // added planner rules (Settings, Planner form): the rules added or removed, in the planner's own words
   function ruleDiff(b,a){
     var A=(b&&Array.isArray(b.frules))?b.frules:[],B=(a&&Array.isArray(a.frules))?a.frules:[];
-    if(JSON.stringify(A)===JSON.stringify(B)||!window.NRVPlanner)return null;
+    if(same(A,B)||!window.NRVPlanner)return null;
     var col=function(c){return Object.keys(cache).filter(function(k){return k.indexOf(c+'/')===0}).map(function(k){var x=Object.assign({},cache[k]);x.id=k.slice(c.length+1);if(c==='units')x.unit=String(x.unit==null?x.id:x.unit);return x})};
     var X=window.NRVPlanner.make({people:col('people'),units:col('units'),cfg:{}}),key=function(x){return (x&&x.id)||JSON.stringify(x)};
     var ka=A.map(key),kb=B.map(key),out=[];
