@@ -55,7 +55,7 @@ const cases = [
   ['Jonh never works Fridays', ['error', 'could not find “Jonh”']],
   ['Sam Carter and Lee To never work together', 'Sam Carter and Lee To never work on the same day'],
   ['Sam Carter works Mondays', 'Sam Carter always works on Mondays'],
-  ['Sam Carter is on vacation next week', ['error', 'View Schedule']],
+  ['Sam Carter is on vacation next week', ['error', 'Calendar tab']],
   ['Sam Carter never drives 203', 'Sam Carter never drives truck 203'],
   ['Zenway Morning DZ needs 1 straight truck with 12 pallets', ['error', 'Truck size rules']],
   ['Zenway Night AZ drivers never work Sundays', 'Drivers in Zenway Night AZ never work on Sundays'],

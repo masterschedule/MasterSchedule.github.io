@@ -9,7 +9,8 @@ const b = JSON.parse(fs.readFileSync(file, 'utf8'));
 const people = Object.entries(b.people || {}).map(([id, p]) => ({ ...p, id }));
 const units = Object.entries(b.units || {}).map(([id, u]) => ({ ...u, unit: String(u.unit ?? id), id }));
 const cfg = b.config || {};
-const X = P.make({ people, units, cfg });
+const cal = Object.entries(b.cal || {}).map(([id, e]) => ({ ...e, id }));// time off from the Calendar tab
+const X = P.make({ people, units, cfg, cal });
 let w = start ? P.parse(start) : P.addD(P.sunOf(new Date()), 7);
 w = P.sunOf(w);
 const n = Math.max(1, Math.min(12, Number(count) || 1));

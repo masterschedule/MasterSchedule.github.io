@@ -224,6 +224,11 @@
     if(e.col==='people'){var n=(a&&a.name)||(b&&b.name)||id;if(e.op==='delete')return 'Removed '+n+' from the roster';if(e.op==='add')return 'Added '+n+' to the roster';var d=diff(b,a);return n+': '+(d.length?d.join('; '):'saved')}
     if(e.col==='units'){if(e.op==='delete')return 'Removed truck '+id;if(e.op==='add')return 'Added truck '+id;var d2=diff(b,a);return 'Truck '+id+': '+(d2.length?d2.join('; '):'saved')}
     if(e.col==='wk'){var wl=new Date(id+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});return e.op==='delete'?'Removed the created week of '+wl:e.op==='add'?'Created the schedule for the week of '+wl:'Changed the created week of '+wl}
+    // time off in the Calendar tab: config docs "cal_…"
+    if(e.col==='config'&&id.indexOf('cal_')===0){var CT={V:'Vacation',S:'Sick',R:'Requested off'},x=a||b||{},nm=x.name||personName(x.pid),
+      dt=function(s){return new Date(s+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'})},
+      sp=function(y){return y&&y.from?(CT[y.type]||'Time off')+' '+(y.from===y.to?dt(y.from):dt(y.from)+' – '+dt(y.to)):''};
+      return 'Calendar: '+nm+', '+(e.op==='delete'?'removed '+sp(b):e.op==='add'?sp(a):sp(b)+' → '+sp(a))+(a&&a.note?' ('+a.note+')':'')}
     if(e.col==='config'){var fr=ruleDiff(b,a),d3=diff(b,a,true).filter(function(k){return !(fr&&k===LBL.frules)}),out3=fr||[];
       if(d3.length||!out3.length)out3=out3.concat('Settings: '+(d3.length?d3.join(', ')+' changed':'saved'));return out3.join('; ')}
     if(e.col==='access'){var out=[],RL={admins:'admin',editors:'can edit',viewers:'view only'},rl=function(o,v){var r='';['admins','editors','viewers'].forEach(function(k){if(((o&&o[k])||[]).indexOf(v)>=0)r=r||RL[k]});return r};

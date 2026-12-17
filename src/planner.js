@@ -138,10 +138,32 @@ const MONS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','D
 const fmtDate=v=>{const d=parse(v);return MONS[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()};
 
 /* ---------- the planner, for one set of Roster, Units and Settings ---------- */
+// Time off from the Calendar (config docs "cal_…": pid, type V vacation | S sick | R asked off, from and to as
+// YYYY-MM-DD, ts = when it was saved): for the week starting Sunday `week`, person id -> the entry on each of the 7 days
+// (null = none). Where two entries overlap, the one saved last counts.
+const CAL_T=['V','S','R'];
+function calMapOf(cal,week){
+  const m={};if(!Array.isArray(cal)||!week)return m;
+  const ds=DAYS.map((_,d)=>ymd(addD(parse(week),d)));
+  for(const e of cal){
+    if(!e||!e.pid||!CAL_T.includes(e.type)||!e.from||!e.to||e.to<ds[0]||e.from>ds[6])continue;
+    const a=m[e.pid]||(m[e.pid]=[null,null,null,null,null,null,null]);
+    for(let d=0;d<7;d++)if(e.from<=ds[d]&&ds[d]<=e.to&&(!a[d]||(Number(e.ts)||0)>(Number(a[d].ts)||0)))a[d]=e;
+  }
+  return m;
+}
+
+// A day in the Calendar and a change made by hand on that day: the hand change wins when it was made on top of that
+// entry and set another status (it keeps the entry in cal / calSt), or when it was saved after the entry. A hand change that
+// only kept the Calendar's status (a cover picked, a note) follows the entry, and goes back to the plan when the entry goes.
+const handWins=(o,e)=>{if(!o)return false;if(o.cal===e.id)return o.st!==o.calSt;
+  const a=Number(o.ts)||0,b=Number(e.ts)||0;return a&&b?a>b:String(o.at||'')>String(e.at||'')};
+
 function make(ctx){
   ctx=ctx||{};
   const people=Array.isArray(ctx.people)?ctx.people:[],unitsAll=Array.isArray(ctx.units)?ctx.units:[],cfg=ctx.cfg||{};
   const now=typeof ctx.now==='function'?ctx.now:stamp;
+  const cal=Array.isArray(ctx.cal)?ctx.cal:[];// time off from the Calendar
   const agOf=p=>{const q=people.find(x=>x.id===p.id);return String((q&&q.agency)||p.agency||'')};
   const daysFor=(p,w)=>altOf(p)[wkType(w,cfg)];
 
@@ -287,7 +309,7 @@ function make(ctx){
   }
 
   /* ---- the week: days, start times, groups, dispatch desks and each driver's truck for the week ---- */
-  function base(week){
+  function base(week,opt){
     const times=cfg.times||DEF_TIMES;
     const CR=activeRules(week);
     const act=people.filter(p=>p.active!==false&&p.name).map(p=>ruleP(p,CR));
@@ -297,11 +319,16 @@ function make(ctx){
     const WON=stdOn('windows'),MWON=stdOn('mainwork'),MOVE=stdOn('moveshort'),SG=stdOn('samegroup');
     const PT=stdOn('protruck'),NRV=stdOn('nrvdays'),KL=kenLock(),SHL=shLock(),notOwn=(u,r)=>(KL&&String(u.unit)==='OWN'&&r.p.id!==KL.id)||(SHL&&String(u.unit)===SH_U&&r.p.id!==SHL.id);
     const runs=runsEff(),st=seatsLessRuns(seatsEff(week),runs),W=winEff(week),dnD=dispDay(week),RM=Object.fromEntries(runs.map(x=>[x.id,x]));
-    const R={};
+    const R={},CM=opt&&opt.noCal?{}:calMapOf(cal,week);
+    // with time off this week: the week planned without it, to see which of those days each person would have worked
+    const W0=Object.keys(CM).length?base(week,{noCal:true}):null;
     for(const p of act){
       const off=(p.off||[]).map(Number);
-      const req=DAYS.map((_,d)=>off.includes(d));
-      R[p.id]={p,req,work:req.map(x=>!x),days:Math.min(daysFor(p,week),p._max??99),grp:z7(''),seat:z7(''),run:z7(''),moved:[],short:[]};
+      // time off in the Calendar: never planned on those days. Vacation and sick days that would have been work days
+      // count toward the week (5 days a week, 2 of them on vacation = 3 days to plan); an asked-off day moves to another day.
+      const req0=DAYS.map((_,d)=>off.includes(d)),cw=CM[p.id]||[],w0=W0&&W0[p.id];
+      const req=req0.map((x,d)=>x||!!cw[d]),gone=cw.filter((e,d)=>e&&e.type!=='R'&&(w0?!!w0.work[d]:!req0[d])).length;
+      R[p.id]={p,req,req0,work:req.map(x=>!x),days:Math.max(0,Math.min(daysFor(p,week),p._max??99)-gone),grp:z7(''),seat:z7(''),run:z7(''),moved:[],short:[]};
     }
     const all=Object.values(R);
     const isD=r=>r.p.kind==='dispatcher';
@@ -614,7 +641,7 @@ function make(ctx){
     const R=base(week),rows={};
     for(const [id,r] of Object.entries(R)){
       const p={};for(const f of SNAPF)p[f]=r.p[f]??(f==='az'?false:f==='alt'?null:'');
-      rows[id]={...p,days:r.days,work:r.work,req:r.req,start:r.start,...(r.tD?{tD:r.tD}:{}),home:r.home||'',pinned:!!r.pinned,grp:r.grp||null,role:r.role||null,seat:r.seat||null,run:r.run||null,moved:r.moved||[],short:r.short||[]};
+      rows[id]={...p,days:r.days,work:r.work,req:r.req0||r.req,start:r.start,...(r.tD?{tD:r.tD}:{}),home:r.home||'',pinned:!!r.pinned,grp:r.grp||null,role:r.role||null,seat:r.seat||null,run:r.run||null,moved:r.moved||[],short:r.short||[]};
     }
     const dd=dispDay(week),d0=dispEff(week),o={week,created:now(),rows,seats:seatsEff(week),win:winEff(week),disp:d0,runs:runsEff()};
     if(dd.some(m=>JSON.stringify(m)!==JSON.stringify(d0)))o.dispD=dd;// desks that change by day
@@ -623,9 +650,10 @@ function make(ctx){
 
   /* ---- the days: each person's day with the changes made by hand on top, then a truck for every driver each day ----
      R: the week (from base, or from a created week); opt.ov: changes made by hand ("pid_day" -> change);
+     opt.cal: time off from the Calendar for this week (calMapOf), laid over the plan and the hand changes;
      opt.snap: the created week, if any (its seats and start windows count). */
   function planDays(R,opt){
-    opt=opt||{};const ov=opt.ov||{},snap=opt.snap||null,week=opt.week||(snap&&snap.week)||'';
+    opt=opt||{};const ov=opt.ov||{},CM=opt.cal||{},snap=opt.snap||null,week=opt.week||(snap&&snap.week)||'';
     const all=Object.values(R);
     // seats and start windows this week was made with (created weeks keep their own)
     const tc=snap&&(snap.seats||snap.need)?{seats:snap.seats,need:snap.need,proAz:snap.proAz}:undefined;
@@ -634,8 +662,11 @@ function make(ctx){
     const ST0=tc?seatsOf(tc):seatsEff(week),ST=withRuns(ST0,RN),WN=snap&&snap.win?winOf({win:snap.win}):winEff(week);
     for(const r of all){
       r.cells=DAYS.map((_,d)=>{
-        const o=ov[r.p.id+'_'+d]||null;
-        const st=o&&o.st?o.st:(r.work[d]?'W':r.req[d]?'R':'O');
+        const o=ov[r.p.id+'_'+d]||null,e=CM[r.p.id]?CM[r.p.id][d]:null;
+        const stale=!!(o&&o.cal&&o.st===o.calSt&&!(e&&e.id===o.cal));// kept the status of an entry that is gone
+        const cs=e&&(stale||!handWins(o,e))?e.type:'';
+        const st=cs||(o&&o.st&&!stale?o.st:(r.work[d]?'W':r.req[d]?'R':'O'));
+        const away=x=>x==='S'||x==='V';
         // a run picked on View Schedule (override run: the run's id, or '' for none) wins over the plan's pick
         const xr0=o&&typeof o.run==='string'?(RMp[o.run]||null):(r.run&&RMp[r.run[d]])||null,xr=xr0&&xr0.days[d]?xr0:null;
         const t=o&&has(o.t)?Number(o.t):xr?xr.t:r.tD&&has(r.tD[d])?Number(r.tD[d]):r.start;
@@ -648,7 +679,8 @@ function make(ctx){
         // a run moved to another group in Settings takes its driver with it (unless the group was picked by hand)
         if(xr&&role==='drive'&&GM[xr.g]&&!(o&&GM[o.grp]))g=xr.g;
         return {d,st,o,base:r.work[d],t,u:'',role,grp:g,ty:needType(r.p,g,d,r.grp&&r.grp[d]===g&&r.seat?r.seat[d]:'',ST),
-          note:(o&&o.note)||'',cover:(o&&o.cover)||'',run:xr&&g===xr.g&&role==='drive'?xr:null};
+          note:(o&&o.note)||'',cover:cs?(o&&away(o.st)&&away(cs)&&o.cover)||'':stale?'':(o&&o.cover)||'',cal:cs?e:null,
+          run:xr&&g===xr.g&&role==='drive'?xr:null};
       });
     }
     return Object.assign({all,ST0,ST,WN,RN},trucks(R,week));
@@ -982,7 +1014,7 @@ function make(ctx){
     const out=list=>{const rules=list.map(x=>cleanRule(Object.assign(x,DT.from?{fromDate:DT.from}:{},DT.until?{untilDate:DT.until}:{})));if(rules.some(r=>!r))return {err:'This rule does not fit. Check the names, days and numbers.'};
       return {rules,texts:rules.map(ruleText)}};
     if(AMB.length){const a=AMB[0];return {err:`“${a.v.replace(/ - /g,'-')}” could be ${a.ids.map(nameOf).join(' or ')}. Write the full name.`}}
-    if(any(['vacation','vacations','holiday','holidays','sick','leave']))return {err:'Time off on set dates is changed in View Schedule: click the person on that day. Rules here apply every week.'};
+    if(any(['vacation','vacations','holiday','holidays','sick','leave']))return {err:'Time off on set dates (vacation, sick, asked off) goes in the Calendar tab. Rules here apply every week.'};
     if(dErr)return {err:dErr};
     // two or more people: never on the same day, or on the same days
     const sI=tk.indexOf('same'),sNx=sI>=0?tk[sI+1]:'';
@@ -1080,12 +1112,12 @@ function make(ctx){
 
   return {cfg,people,units:unitsAll,agOf,daysFor,stdCfg,stdOn,typedAll,crulesOf,crOf,fRulesOf,cleanRule,ruleText,readRule,readRules,ruleEnded,forWeek,dispDay,
     kenP,kenLock,shP,shLock,activeRules,whoOk,ruleP,seatsEff,winEff,dispEff,pRulesEff,runsEff,defGroup,needType,
-    base,snapOf,planDays,trucks};
+    base,snapOf,planDays,trucks,cal};
 }
 
-const API={version:'2026-12-17.3',DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
+const API={version:'2026-12-17.4',DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
   DEF_SEATS,DEF_WIN,DSLOTS,DEF_DISP,DEF_RUNS,DEF_PRULES,SH_U,RULE_TYPES,has,ymd,parse,addD,sunOf,fmtT,shOf,dispOf,slotOf,seatsOf,winOf,
-  seatTot,runsOf,runN,withRuns,seatsLessRuns,pRulesOf,palOf,inWin,dLic,canDrive,effCls,seatCls,typesOf,altOf,wkIdx,wkType,fmtDate,MONS,make};
+  seatTot,runsOf,runN,withRuns,seatsLessRuns,pRulesOf,palOf,inWin,dLic,canDrive,effCls,seatCls,typesOf,altOf,wkIdx,wkType,fmtDate,MONS,CAL_T,calMapOf,make};
 root.NRVPlanner=API;
 if(typeof module!=='undefined'&&module.exports)module.exports=API;
 })(typeof window!=='undefined'?window:globalThis);
