@@ -856,7 +856,6 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
       </select>
       <span class="sp"></span>
       <button class="btn q" id="keyb" type="button" aria-expanded="false" aria-controls="wkey">Key ▾</button>
-      <button class="btn" id="undo" disabled>Undo</button>
       <button class="btn p" data-add="driver">Add driver</button>
     </div>
     <div class="key" id="wkey" aria-label="Key" hidden>
@@ -1807,14 +1806,14 @@ async function apply(ch){
   if(!canEdit()){toast(S.canWrite?'Still loading. Try again in a moment.':'You can view this schedule but not change it.');return false}
   const grp=ch.map(x=>({week:S.week,pid:x.pid,d:x.d,prev:S.ov[x.pid+'_'+x.d]?{...S.ov[x.pid+'_'+x.d]}:null}));
   for(const x of ch){if(!await put('ov',S.week+'_'+x.pid+'_'+x.d,x.data))return false}
-  S.undo.push(grp);if(S.undo.length>40)S.undo.shift();updUndo();UW=Date.now()+3000;toast('Saved');return true;
+  S.undo.push(grp);if(S.undo.length>40)S.undo.shift();updUndo();UW=Date.now()+5000;toast('Saved');return true;
 }
 async function undo(){
   UW=0;const g=S.undo.pop();updUndo();if(!g)return;
   for(const x of g)await put('ov',x.week+'_'+x.pid+'_'+x.d,x.prev);
   toast('Undone');
 }
-function updUndo(){$('undo').disabled=!S.undo.length;const u2=$('undo2');if(u2)u2.disabled=!S.undo.length}
+function updUndo(){}// Undo now lives only in the pop-up after a change
 // × on a View Schedule block: off for that day (Undo brings them back)
 async function removeDay(pid,d){
   const r=S.P.R[pid];if(!r)return;const c=r.cells[d];
@@ -1913,8 +1912,7 @@ function renderDay(){
   $('dchips').innerHTML=DAYS.map((n,i)=>`<button type="button" data-day="${i}" aria-pressed="${i===d}" title="${P.cov[i].iss?P.cov[i].iss+' to fix':'Nothing to fix'}">${n}<small>${dlab(i)}</small><i class="ddot ${P.cov[i].iss?'bad':'ok'}" aria-label="${P.cov[i].iss?P.cov[i].iss+' to fix':'nothing to fix'}">${P.cov[i].iss||''}</i></button>`).join('');
   if(!P.all.length){$('board').innerHTML=`<div class="empty"><p>${S.ready.p||S.local?'No one on the roster yet.':'Loading the schedule…'}</p></div>`;return}
   const {cols,disp,away}=dayData(d),x=P.cov[d],Wn=P.win;
-  let h=`<div class="dtitle"><div><h2>${DAYF[d]}, ${dlab(d)}</h2><div class="hint">${x.AM+x.PM+x.NT} driving · ${x.T.size} tractors · ${x.S.size} straight trucks${x.iss?` · <details class="fixd" id="fixd" ${S.fixOpen?'open':''}><summary>${x.iss} to fix</summary><ul>${x.fix.map(i=>`<li>${i.pid?`<button type="button" data-p="${esc(i.pid)}" data-d="${d}" title="Open this driver">${esc(i.txt)}</button>`:`<span>${esc(i.txt)}</span>`}</li>`).join('')}</ul></details>`:''}</div></div>
-    <div class="bar" style="margin:0"><button class="btn q" id="undo2" type="button" title="Takes back the last change made on this computer" ${S.undo.length?'':'disabled'}>Undo</button></div></div>`;
+  let h=`<div class="dtitle"><div><h2>${DAYF[d]}, ${dlab(d)}</h2><div class="hint">${x.AM+x.PM+x.NT} driving · ${x.T.size} tractors · ${x.S.size} straight trucks${x.iss?` · <details class="fixd" id="fixd" ${S.fixOpen?'open':''}><summary>${x.iss} to fix</summary><ul>${x.fix.map(i=>`<li>${i.pid?`<button type="button" data-p="${esc(i.pid)}" data-d="${d}" title="Open this driver">${esc(i.txt)}</button>`:`<span>${esc(i.txt)}</span>`}</li>`).join('')}</ul></details>`:''}</div></div></div>`;
   const dg={};for(const {r,c} of disp)(dg[c.dep]??=[]).push({r,c});
   const dd=DISP_DEPS.concat(Object.keys(dg).filter(k=>!DISP_DEPS.includes(k)));
   // dispatchers: one card per dispatch depot, shown under the Zenway card
@@ -3239,7 +3237,6 @@ document.addEventListener('keydown',e=>{
 $('q').addEventListener('input',e=>{S.q=e.target.value;render()});
 $('fd').addEventListener('change',e=>{S.fd=e.target.value;render()});
 $('fc').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.fc=b.dataset.c;$('fc').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()});
-$('undo').addEventListener('click',undo);
 // coloured dropdowns follow their value at once, before the row is drawn again
 document.addEventListener('change',e=>{const s=e.target;if(s&&s.matches&&s.matches('select.rs')){s.dataset.v=s.value;if(s.dataset.f==='agency')s.style.setProperty('--agh',agHue(s.value))}},true);
 for(const v of ['roster','units']){
@@ -3304,7 +3301,6 @@ document.addEventListener('toggle',e=>{if(e.target.id==='fixd')S.fixOpen=e.targe
 document.querySelector('main').addEventListener('click',async e=>{
   const rmb=e.target.closest('#board [data-rm]');
   if(rmb)return removeDay(rmb.dataset.p,Number(rmb.dataset.d));
-  if(e.target.closest('#undo2'))return undo();
   if(e.target.closest('#board select'))return;// the unit dropdown on a driver card
   const rp=e.target.closest('#board [data-runpick]');if(rp)return openRunPick(rp.dataset.runpick,Number(rp.dataset.d));
   const li=e.target.closest('#board li[data-p]');
