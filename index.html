@@ -225,11 +225,16 @@
     function draw(){var q=(p.querySelector('#fbq').value||'').toLowerCase();var L=rows.filter(function(r){return !q||r.txt.toLowerCase().indexOf(q)>=0});
       p.querySelector('#fbt').innerHTML=L.map(function(r){return '<tr><td class="t">'+esc(r.when)+'</td><td class="w" title="'+esc(r.by)+'">'+esc(r.who)+'</td><td>'+esc(r.what)+'</td></tr>'}).join('')||'<tr><td colspan="3">No changes in this period.</td></tr>';
       p.querySelector('#fbh').textContent=L.length+' change'+(L.length===1?'':'s')+(rows.length>=500?' (newest 500 shown: pick a shorter period or filter)':'')+'. Newest first. Entries cannot be edited or deleted.'}
+    // live: new changes (yours or anyone's) appear while the panel is open; stops listening once it is closed
+    var unsub=null;
     function load(){var days=Number(p.querySelector('#fbr').value),since=new Date(Date.now()-days*864e5);p.querySelector('#fbh').textContent='Loading…';
-      fs.collection('log').where('at','>=',since).orderBy('at','desc').limit(500).get().then(function(s){
-        rows=s.docs.map(function(d){var e=d.data(),t=e.at&&e.at.toDate?e.at.toDate():new Date();var what=describe(e);
+      if(unsub)unsub();
+      unsub=fs.collection('log').where('at','>=',since).orderBy('at','desc').limit(500).onSnapshot(function(s){
+        if(!p.isConnected){unsub();return}
+        rows=s.docs.map(function(d){var e=d.data({serverTimestamps:'estimate'}),t=e.at&&e.at.toDate?e.at.toDate():new Date();var what=describe(e);
           return {when:t.toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),by:e.by||'',who:e.name||e.by||'',what:what,txt:[e.name,e.by,what].join(' ')}});draw()},
         function(err){p.querySelector('#fbh').textContent='Could not load the history ('+((err&&err.code)||err)+').'})}
+    new MutationObserver(function(_,o){if(!p.isConnected){if(unsub)unsub();o.disconnect()}}).observe(document.body,{childList:true});
     p.querySelector('#fbr').addEventListener('change',load);p.querySelector('#fbq').addEventListener('input',draw);load();
   }
 
