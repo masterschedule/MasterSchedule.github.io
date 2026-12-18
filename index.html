@@ -2457,9 +2457,10 @@ function plan(){
   const snap=S.snaps[S.week],X=PX();
   let R=X.base(S.week);
   if(snap&&snap.rows){
-    // a created week keeps its days, times and trucks; people removed since are left out, people added since are planned from the roster
+    // a created week keeps its days, times and trucks; people removed since are left out. People added to the Roster
+    // since are not put into it: they show as off all week until Create schedule is run again or a day is changed by hand
     const F=fromSnap(snap),N={};
-    for(const [id,r] of Object.entries(R))N[id]=F[id]||r;
+    for(const [id,r] of Object.entries(R))N[id]=F[id]||{...r,work:r.work.map(()=>false),moved:[],short:[],notIn:true};
     R=N;
   }
   // each day with the changes made by hand on top, and a truck for every driver each day: src/planner.js
@@ -2511,7 +2512,9 @@ function plan(){
     if(r.short&&r.short.length)add(-1,r,'warn',`${r.p.name} gets a shorter week (${r.days-r.short.length} of ${r.days} days): no open seat on ${r.short.map(x=>DAYS[x]).join(', ')} or another day they can work`);
     if(r.outWin)add(-1,r,'warn',`${r.p.name} starts at ${fmtT(r.start)}, outside every group's start window in Settings`);
     r.worked=worked;r.away=away;
-    if(worked>r.days)add(-1,r,'warn',`${r.p.name} is booked ${worked} days (usually ${r.days})`);
+    if(r.notIn&&!worked)add(-1,r,'info',`${r.p.name} was added to the Roster after this week was created, so is not on it. Use Create schedule again, or change their days by hand`);
+    else if(worked>r.days)add(-1,r,'warn',`${r.p.name} is booked ${worked} days (usually ${r.days})`);
+    else if(r.notIn)continue;
     else if(worked+away<r.days-((r.short||[]).filter(x=>!r.cells[x].o).length))add(-1,r,'info',`${r.p.name} is booked ${worked} of ${r.days} days`);
   }
   // truck size rules: big enough straight trucks in each group every day it has drivers
