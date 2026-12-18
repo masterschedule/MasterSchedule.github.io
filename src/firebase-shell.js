@@ -27,6 +27,10 @@
     if(op==='set'){after=clone(data);var d=Object.assign({},data,stampOf());delete d.id;b.set(ref,d)}
     else if(op==='update'){after=Object.assign({},clone(before)||{},clone(data));b.update(ref,Object.assign({},data,stampOf()))}
     else b.delete(ref);
+    // automatic backups (config/bk_…, their text in bkd_…): one short History line, never the whole backup a second time
+    var bk=col==='config'&&/^bkd?_/.test(id);
+    if(bk){if(op==='set'&&id.indexOf('bk_')===0)b.set(fs.collection('log').doc(),logEntry('backup','auto','save',null,{why:data.why||'',counts:data.counts||null}));
+      return b.commit().then(function(){delete cache[key]},fixErr)}
     if(!bulk)b.set(fs.collection('log').doc(),logEntry(col,id,op==='delete'?'delete':(before?'change':'add'),before,after));
     return b.commit().then(function(){if(op==='delete')delete cache[key];else cache[key]=after},fixErr);
   }
@@ -44,14 +48,14 @@
   function coll(col){
     var c=fs.collection(col);
     return {
-      doc:function(id){return {set:function(d){return write(col,id,'set',d)},update:function(f){return write(col,id,'update',f)},delete:function(){return write(col,id,'delete')}}},
-      where:function(f,op,v){return {onSnapshot:function(cb,err){return watchQ(c.where(f,op,v),col,cb,err)}}},
-      get:function(){return c.get().then(function(s){s.docs.forEach(function(d){cache[col+'/'+d.id]=d.data()});return s},fixErr)},
+      doc:function(id){return {set:function(d){return write(col,id,'set',d)},update:function(f){return write(col,id,'update',f)},delete:function(){return write(col,id,'delete')},get:function(o){return c.doc(id).get(o).then(function(d){return d},fixErr)}}},
+      where:function(f,op,v){return {get:function(o){return c.where(f,op,v).get(o).then(function(s){return s},fixErr)},onSnapshot:function(cb,err){return watchQ(c.where(f,op,v),col,cb,err)}}},
+      get:function(o){return c.get(o).then(function(s){s.docs.forEach(function(d){cache[col+'/'+d.id]=d.data()});return s},fixErr)},
       onSnapshot:function(cb,err){return watchQ(c,col,cb,err)}
     };
   }
   var db={collection:coll,doc:function(p){var a=p.split('/'),col=a[0],id=a[1],r=fs.doc(p);return {
-    set:function(d){return write(col,id,'set',d)},update:function(f){return write(col,id,'update',f)},delete:function(){return write(col,id,'delete')},
+    set:function(d){return write(col,id,'set',d)},update:function(f){return write(col,id,'update',f)},delete:function(){return write(col,id,'delete')},get:function(o){return r.get(o).then(function(d){return d},fixErr)},
     onSnapshot:function(cb,err){return r.onSnapshot(function(s){if(s.exists)cache[p]=s.data();else delete cache[p];cb(s)},err)}
   }}};
   // Print PDF and Export Backup: files go straight to the Downloads folder
@@ -195,9 +199,9 @@
   function grp(g){var G=gv('GM');return G&&G[g]?G[g].full:g}
   function dayOf(w,d){var x=new Date(w+'T12:00:00');x.setDate(x.getDate()+Number(d));return x.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}
   var LBL={name:'name',days:'days per week',alt:'days (week 1 / week 2)',start:'start time',shift:'shift',unit:'truck',unit2:'backup truck',workFor:'main depot',workFor2:'secondary depot',off:'days off',agency:'agency',cls:'licence',dcls:'licence (driving)',active:'active',note:'note',depot:'truck parks at',kind:'role',az:'can drive AZ',type:'type',pallets:'pallets',
-    runs:'special runs',seats:'drivers needed',win:'start time windows',agMail:'agency emails',disp:'dispatch desks',xrules:'added rules',crules:'planner rules',prules:'truck size rules',stdOff:'standing rules switched off',stdEdit:'standing rule wording',agencies:'agency list',frules:'added planner rules'};
+    runs:'special runs',seats:'drivers needed',win:'start time windows',agMail:'agency emails',disp:'dispatch desks',xrules:'added rules',crules:'planner rules',prules:'truck size rules',stdOff:'standing rules switched off',stdEdit:'standing rule wording',agencies:'agency list',frules:'added planner rules',svc:'service dates',hos:'hours and rest limits'};
   var DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  function val(k,v){if(v==null||v==='')return '–';if(k==='off'&&Array.isArray(v))return v.length?v.map(function(i){return DN[i]||i}).join(', '):'none';if(k==='start'&&typeof v==='number')return hour(v);
+  function val(k,v){if(v==null||v==='')return '–';if(k==='svc'&&Array.isArray(v))return v.length?v.map(function(x){return x.from+(x.to!==x.from?' to '+x.to:'')+(x.note?' ('+x.note+')':'')}).join(', '):'none';if(k==='off'&&Array.isArray(v))return v.length?v.map(function(i){return DN[i]||i}).join(', '):'none';if(k==='start'&&typeof v==='number')return hour(v);
     if(Array.isArray(v))return v.join(' / ');if(typeof v==='boolean')return v?'yes':'no';if(typeof v==='object')return '…';return String(v)}
   function stab(v){return JSON.stringify(v,function(_,o){return o&&typeof o==='object'&&!Array.isArray(o)?Object.keys(o).sort().reduce(function(r,q){r[q]=o[q];return r},{}):o})}
   function same(x,y){return stab(x)===stab(y)}
@@ -223,7 +227,7 @@
     if(e.col==='ov'){var p=id.split('_');return personName(p[1])+', '+dayOf(p[0],p[2])+': '+(e.op==='delete'?'back to the plan':cell(a))}
     if(e.col==='people'){var n=(a&&a.name)||(b&&b.name)||id;if(e.op==='delete')return 'Removed '+n+' from the roster';if(e.op==='add')return 'Added '+n+' to the roster';var d=diff(b,a);return n+': '+(d.length?d.join('; '):'saved')}
     if(e.col==='units'){if(e.op==='delete')return 'Removed truck '+id;if(e.op==='add')return 'Added truck '+id;var d2=diff(b,a);return 'Truck '+id+': '+(d2.length?d2.join('; '):'saved')}
-    if(e.col==='wk'){var wl=new Date(id+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});return e.op==='delete'?'Removed the created week of '+wl:e.op==='add'?'Created the schedule for the week of '+wl:'Changed the created week of '+wl}
+    if(e.col==='wk'){var wl=new Date(id+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});return e.op==='delete'?'Removed the created week of '+wl:e.op==='add'?'Created the schedule for the week of '+wl:a&&a.upd&&a.updated!==(b&&b.updated)?'Updated part of the week of '+wl+': '+a.upd:'Changed the created week of '+wl}
     // time off in the Calendar tab: config docs "cal_…"
     if(e.col==='config'&&id.indexOf('cal_')===0){var CT={V:'Vacation',S:'Sick',R:'Requested off'},x=a||b||{},nm=x.name||personName(x.pid),
       dt=function(s){return new Date(s+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'})},
@@ -235,6 +239,7 @@
       var all={};['admins','editors','viewers'].forEach(function(k){((b&&b[k])||[]).concat((a&&a[k])||[]).forEach(function(v){all[v]=1})});
       Object.keys(all).forEach(function(v){var x=rl(b,v),y=rl(a,v);if(x===y)return;out.push(!x?'gave '+v+' access ('+y+')':!y?'removed '+v:'changed '+v+' from '+x+' to '+y)});
       return 'Access: '+(out.length?out.join('; '):'saved')}
+    if(e.col==='backup'&&id==='auto')return a&&a.why==='restore'?'Saved a copy of the data before a restore':'Saved the automatic daily backup';
     if(e.col==='backup')return 'Restored a backup'+(a?' ('+a.people+' people, '+a.units+' trucks, '+a.weeks+' created weeks, '+a.changes+' day changes'+(a.from?', from '+a.from:'')+')':'');
     return e.col+'/'+id+' '+e.op;
   }

@@ -23,7 +23,7 @@ if (off.length) console.log('  standing rules switched off: ' + off.join(', '));
 
 const pad = (s, k) => String(s).padEnd(k).slice(0, k);
 for (let i = 0; i < n; i++, w = P.addD(w, 7)) {
-  const week = P.ymd(w), R = X.base(week), D = X.planDays(R, {});
+  const week = P.ymd(w), R = X.base(week), D = X.planDays(R, { week });
   const rows = D.all.sort((a, c) => (a.p.kind === 'dispatcher') - (c.p.kind === 'dispatcher') || String(a.p.name).localeCompare(c.p.name));
   console.log(`\nWeek of ${week} (${P.wkType(week, cfg) ? 'W2' : 'W1'})`);
   console.log(pad('Name', 24) + pad('Start', 7) + P.DAYS.map(d => pad(d, 11)).join('') + 'Days');
