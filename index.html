@@ -759,7 +759,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .uwc{list-style:none;margin:0;padding:0;display:grid;gap:6px}.uwc li{border:1px solid var(--line);border-radius:10px;padding:6px 12px}.uwc small{color:var(--mut)}.uwc div{font-size:14px}.uwc i{font-style:normal;font-weight:700;display:inline-block;width:2.6em}.uwc s{color:var(--mut)}
 .uwt{margin:4px 0;padding-left:18px;font-size:14px}
 .bkl{list-style:none;margin:6px 0;padding:0;max-height:220px;overflow:auto}.bkl li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.bkl li>span{flex:1}.bkl small{display:block;color:var(--mut);font-size:13px}
-.tg.hos{color:var(--bad);font-weight:800}
+#board li .dbl.hosh{background:none;padding:0;font-weight:700}.tg.hos{color:var(--bad);font-weight:800}
 .hint{font-size:13px;color:var(--mut);margin:0}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-weight:600;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw}
 #toast.on{opacity:1}
@@ -2567,16 +2567,17 @@ const dayLab=d=>d<0?'last '+DAYF[d+7]:DAYF[d];
 function hosCheck(all,prev,add){
   const L=hosCfg();if(!L.rest&&!L.max)return;
   for(const r of all){
-    const sh=shiftsOf(r,prev);
+    const sh=shiftsOf(r,prev),ov=[];let most=0;
     for(const c of r.cells){
       if(c.st!=='W')continue;
       const i=sh.findIndex(x=>x.d===c.d),cur=sh[i],b=sh[i-1],w=sh.filter(x=>x.d<=c.d&&x.d>c.d-7);
       if(L.rest&&b&&(cur.drive||b.drive)){const g=cur.h-b.h-12;
         if(g<L.rest){c.hosW=g<0?`Starts before ${dayLab(b.d)}'s shift ends`:`Only ${hrsTxt(g)} off after ${dayLab(b.d)}'s shift`;
           add(c.d,r,'bad',`${r.p.name} ${g<0?`starts before ${dayLab(b.d)}'s shift ends`:`has only ${hrsTxt(g)} off after ${dayLab(b.d)}'s shift`} (at least ${L.rest} in Settings)`)}}
-      if(L.max&&w.length*12>L.max&&w.some(x=>x.drive)){c.hosH=`${w.length*12} hours in 7 days`;
-        add(c.d,r,'warn',`${r.p.name} reaches ${w.length*12} hours in 7 days (${w.length} shifts, at most ${L.max} hours in Settings)`)}
+      if(L.max&&w.length*12>L.max&&w.some(x=>x.drive)){c.hosH=`${w.length*12} hours in 7 days`;ov.push(c.d);most=Math.max(most,w.length*12)}
     }
+    // one line for the week, not one a day
+    if(ov.length)add(ov[0],r,'warn',`${r.p.name} reaches ${most} hours in 7 days (on ${ov.map(d=>DAYS[d]).join(', ')}; at most ${L.max} hours in Settings)`);
   }
 }
 // what a shift on day d at hour t would mean for this person: the shortest time off on either side, and the most hours in
