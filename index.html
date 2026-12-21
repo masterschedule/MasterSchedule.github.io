@@ -2642,6 +2642,8 @@ function plan(lite){
     if(r.p.kind!=='dispatcher'&&has(r.p.unit)&&!r.pinned)add(-1,r,'warn',`${r.p.name}'s truck ${r.p.unit} is out of service or not on the unit list`);
     // a truck picked by hand on a day it is away for service
     for(const c of r.cells){const v=c.st==='W'&&c.role==='drive'&&c.u&&inSvc(c.u,c.d);if(v){c.rsvW=`${c.u} is away for service until ${svcUntil(v)}`;add(c.d,r,'bad',`${r.p.name} is on ${c.u}, which is away for service until ${svcUntil(v)}`)}}
+    // or picked by hand and out of service (days already past are left as they happened)
+    for(const c of r.cells){const U=c.st==='W'&&c.role==='drive'&&c.u&&UM[String(c.u)];if(U&&U.active===false&&dsOf(c.d)>=ymd(new Date())){c.rsvW=`${c.u} is out of service`;add(c.d,r,'bad',`${r.p.name} is on ${c.u}, which is out of service`)}}
     if(r.pinned)for(const c of r.cells)if(c.st==='W'&&c.role==='drive'&&c.u&&c.u!==r.home&&!c.fixedU){
       const v=inSvc(r.home,c.d);if(v){add(c.d,r,'info',`${r.p.name} is on ${c.viaBackup?'backup truck ':''}${c.u}: ${r.home} is away for service until ${svcUntil(v)}`);continue}
       if(c.proT){add(c.d,r,'info',`${r.p.name} is on ${c.u}, the truck parked at Provincial`);continue}
@@ -2971,8 +2973,10 @@ function renderDay(){
     const own=cur&&P.units.find(u=>String(u.unit)===cur);
     const one=u=>{const v=String(u.unit),busy=!freeFor(v,h,r);return `<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(v)} · ${esc(u.depot)}${svcDay(u,d)?' · service to '+svcUntil(svcDay(u,d)):busy&&v!==cur?' · in use':''}${P.SH&&v===SH_U&&r.p.id!==P.SH.id&&!P.SH.away[d]?' · '+esc(P.SH.name.split(' ')[0])+"'s":''}</option>`};
     const og=t=>{const L=P.units.filter(u=>u.type===t&&u!==own);return L.length?`<optgroup label="${t==='T'?'Tractors (AZ)':'Straight trucks (DZ)'}">${L.map(one).join('')}</optgroup>`:''};
-    const extra=cur&&!own?`<option value="${esc(cur)}" selected>${esc(cur)}</option>`:'';
-    return `<select class="usel${c.type==='T'?' T':''}${c.clash||c.nounit||c.rsvW?' bad':''}" data-us="1" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc('Unit for '+r.p.name+' on '+DAYF[d])}">${own?`<optgroup label="Truck now">${one(own)}<option value="__oos">⛔ Put ${esc(cur)} out of service</option><option value="__svc">🔧 Book service dates for ${esc(cur)}…</option></optgroup>`:''}<option value="" ${cur?'':'selected'}>${cur?'Auto (planner picks)':'No unit'}</option>${extra}${ty.map(og).join('')}</select>`;
+    // still on a truck that is already out of service: take it off them, or put it back
+    const dead=cur&&!own&&P.UM[cur]&&P.UM[cur].active===false;
+    const extra=dead?'':cur&&!own?`<option value="${esc(cur)}" selected>${esc(cur)}</option>`:'';
+    return `<select class="usel${c.type==='T'?' T':''}${c.clash||c.nounit||c.rsvW?' bad':''}" data-us="1" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc('Unit for '+r.p.name+' on '+DAYF[d])}">${own?`<optgroup label="Truck now">${one(own)}<option value="__oos">⛔ Put ${esc(cur)} out of service</option><option value="__svc">🔧 Book service dates for ${esc(cur)}…</option></optgroup>`:dead?`<optgroup label="Truck now"><option value="${esc(cur)}" selected>${esc(cur)} · out of service</option><option value="__oos">↻ Take ${esc(cur)} off, give another truck</option><option value="__in">✓ Put ${esc(cur)} back in service</option></optgroup>`:''}<option value="" ${cur?'':'selected'}>${cur?'Auto (planner picks)':'No unit'}</option>${extra}${ty.map(og).join('')}</select>`;
   };
   const li=({r,c})=>`<li class="s-${shOf(c.t)}${c.o?' ed':''}${c.clash||c.nounit||c.rsvW||c.hosW?' bad':''}" draggable="true" tabindex="0" data-k="b${esc(r.p.id)}" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc(`${r.p.name}, ${fmtR(c.t)}, truck ${c.u||'none'} at ${DEPN[c.dep]||c.dep}. Drag to move, or press Enter to edit.`)}">`
       +`<span class="t">${fmtT(c.t)}<small>to ${fmtT(c.t+12)}</small></span><span class="n">${esc(r.p.name)}<small>${esc(clsOf(r,c))}</small>${c.run?`<button type="button" class="runn" data-runpick="${esc(c.run.id)}" data-d="${d}" title="Pick who does this run">★ ${esc(c.run.note||'Special run')}</button>`:''}${r.worked>r.days?`<b class="ovd" title="${esc(`${r.p.name} is booked ${r.worked} days this week; their regular week is ${r.days}`)}">⚠ ${r.worked}/${r.days} days ${lwTag(r)}</b>`:`<span class="wdn" title="${esc(`${r.p.name} works ${r.worked} of a usual ${r.days} days this week`)}">${r.worked} day${r.worked===1?'':'s'} ${lwTag(r)}</span>`}</span><span class="uc">${uDrop(r,c)}<span class="ut">Truck at ${dtag(c.dep)}</span></span>`
@@ -4964,6 +4968,8 @@ board.addEventListener('change',async e=>{
   const pid=s.dataset.p,d=Number(s.dataset.d),r=S.P.R[pid];if(!r)return;
   const c=r.cells[d],v=s.value;
   if(v==='__svc'){const U=S.units.find(x=>String(x.unit)===String(c.u||''));render();if(U)openUnit(U.id,dsOf(d));return}
+  if(v==='__in'){const U=S.units.find(x=>String(x.unit)===String(c.u||''));if(!U){render();return}
+    if(await patch('units',U.id,{active:true})){S.undo.push([{col:'units',id:U.id,prev:{active:false}}]);if(S.undo.length>40)S.undo.shift();UW=Date.now()+5000;toast(`Unit ${U.unit} is now in service`)}return}
   // "Move to Out of Service": the truck goes out of service everywhere and the driver gets another one (Undo puts both back)
   if(v==='__oos'){
     const un=String(c.u||''),U=S.units.find(x=>String(x.unit)===un);if(!U){render();return}
