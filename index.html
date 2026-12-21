@@ -2967,9 +2967,12 @@ function renderDay(){
   // A truck already booked within 12 hours can still be picked: the card is then flagged as double booked.
   const uDrop=(r,c)=>{
     const ty=typesOf(r.p).filter(t=>!AZONLY.has(c.grp)||t==='T');const h=d*24+c.t,cur=c.u?String(c.u):'';
-    const og=t=>{const L=P.units.filter(u=>u.type===t);return L.length?`<optgroup label="${t==='T'?'Tractors (AZ)':'Straight trucks (DZ)'}">${L.map(u=>{const v=String(u.unit),busy=!freeFor(v,h,r);return `<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(v)} · ${esc(u.depot)}${svcDay(u,d)?' · service to '+svcUntil(svcDay(u,d)):busy&&v!==cur?' · in use':''}${P.SH&&v===SH_U&&r.p.id!==P.SH.id&&!P.SH.away[d]?' · '+esc(P.SH.name.split(' ')[0])+"'s":''}</option>`}).join('')}</optgroup>`:''};
-    const extra=cur&&!P.units.some(u=>String(u.unit)===cur&&ty.includes(u.type))?`<option value="${esc(cur)}" selected>${esc(cur)}</option>`:'';
-    return `<select class="usel${c.type==='T'?' T':''}${c.clash||c.nounit||c.rsvW?' bad':''}" data-us="1" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc('Unit for '+r.p.name+' on '+DAYF[d])}"><option value="" ${cur?'':'selected'}>${cur?'Auto':'No unit'}</option>${extra}${ty.map(og).join('')}${cur&&P.units.some(u=>String(u.unit)===cur)?`<optgroup label="Truck problem"><option value="__oos">Move ${esc(cur)} to Out of Service</option><option value="__svc">Book service dates for ${esc(cur)}…</option></optgroup>`:''}</select>`;
+    // the truck they have now comes first, with what can be done with it right under it (a dropdown opens at the picked line)
+    const own=cur&&P.units.find(u=>String(u.unit)===cur);
+    const one=u=>{const v=String(u.unit),busy=!freeFor(v,h,r);return `<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(v)} · ${esc(u.depot)}${svcDay(u,d)?' · service to '+svcUntil(svcDay(u,d)):busy&&v!==cur?' · in use':''}${P.SH&&v===SH_U&&r.p.id!==P.SH.id&&!P.SH.away[d]?' · '+esc(P.SH.name.split(' ')[0])+"'s":''}</option>`};
+    const og=t=>{const L=P.units.filter(u=>u.type===t&&u!==own);return L.length?`<optgroup label="${t==='T'?'Tractors (AZ)':'Straight trucks (DZ)'}">${L.map(one).join('')}</optgroup>`:''};
+    const extra=cur&&!own?`<option value="${esc(cur)}" selected>${esc(cur)}</option>`:'';
+    return `<select class="usel${c.type==='T'?' T':''}${c.clash||c.nounit||c.rsvW?' bad':''}" data-us="1" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc('Unit for '+r.p.name+' on '+DAYF[d])}">${own?`<optgroup label="Truck now">${one(own)}<option value="__oos">⛔ Put ${esc(cur)} out of service</option><option value="__svc">🔧 Book service dates for ${esc(cur)}…</option></optgroup>`:''}<option value="" ${cur?'':'selected'}>${cur?'Auto (planner picks)':'No unit'}</option>${extra}${ty.map(og).join('')}</select>`;
   };
   const li=({r,c})=>`<li class="s-${shOf(c.t)}${c.o?' ed':''}${c.clash||c.nounit||c.rsvW||c.hosW?' bad':''}" draggable="true" tabindex="0" data-k="b${esc(r.p.id)}" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc(`${r.p.name}, ${fmtR(c.t)}, truck ${c.u||'none'} at ${DEPN[c.dep]||c.dep}. Drag to move, or press Enter to edit.`)}">`
       +`<span class="t">${fmtT(c.t)}<small>to ${fmtT(c.t+12)}</small></span><span class="n">${esc(r.p.name)}<small>${esc(clsOf(r,c))}</small>${c.run?`<button type="button" class="runn" data-runpick="${esc(c.run.id)}" data-d="${d}" title="Pick who does this run">★ ${esc(c.run.note||'Special run')}</button>`:''}${r.worked>r.days?`<b class="ovd" title="${esc(`${r.p.name} is booked ${r.worked} days this week; their regular week is ${r.days}`)}">⚠ ${r.worked}/${r.days} days ${lwTag(r)}</b>`:`<span class="wdn" title="${esc(`${r.p.name} works ${r.worked} of a usual ${r.days} days this week`)}">${r.worked} day${r.worked===1?'':'s'} ${lwTag(r)}</span>`}</span><span class="uc">${uDrop(r,c)}<span class="ut">Truck at ${dtag(c.dep)}</span></span>`
@@ -4971,6 +4974,8 @@ board.addEventListener('change',async e=>{
     const hand=[];for(const x of S.P.all)for(const y of x.cells)if(y.d>=d&&y.o&&String(y.o.u||'')===un)hand.push({pid:x.p.id,d:y.d,o:y.o});
     for(const h of hand){grp.push({week:S.week,pid:h.pid,d:h.d,prev:{...h.o}});await put('ov',S.week+'_'+h.pid+'_'+h.d,{...h.o,u:'',dep:'',at:stamp()})}
     S.undo.push(grp);if(S.undo.length>40)S.undo.shift();UW=Date.now()+5000;
+    // the message names the new truck, so wait for the page to plan again
+    for(let i=0;i<20&&S.P.R[pid]&&String(S.P.R[pid].cells[d].u||'')===un;i++)await new Promise(z=>setTimeout(z,50));
     const nc=S.P&&S.P.R[pid]&&S.P.R[pid].cells[d],nu=nc&&nc.u?String(nc.u):'',oth=hand.filter(h=>!(h.pid===pid&&h.d===d)).length;
     toast(`Unit ${un} is out of service. ${r.p.name} ${nu?'is now on '+nu:'has no truck yet'} for ${DAYF[d]}${oth?`. ${oth} other shift${oth>1?'s':''} on ${un} got another truck`:''}`);return}
   const o=c.o?{...c.o}:{week:S.week,pid,d,st:'W',t:null,u:'',dep:'',grp:'',wf:'',role:c.role,note:'',cover:''};
