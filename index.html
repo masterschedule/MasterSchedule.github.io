@@ -759,7 +759,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .uwc{list-style:none;margin:0;padding:0;display:grid;gap:6px}.uwc li{border:1px solid var(--line);border-radius:10px;padding:6px 12px}.uwc small{color:var(--mut)}.uwc div{font-size:14px}.uwc i{font-style:normal;font-weight:700;display:inline-block;width:2.6em}.uwc s{color:var(--mut)}
 .uwt{margin:4px 0;padding-left:18px;font-size:14px}
 .bkl{list-style:none;margin:6px 0;padding:0;max-height:220px;overflow:auto}.bkl li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.bkl li>span{flex:1}.bkl small{display:block;color:var(--mut);font-size:13px}
-#board li .dbl.hosh{background:none;padding:0;font-weight:700}.tg.hos{color:var(--bad);font-weight:800}
+#board li .dbl.hosh{background:none;padding:0;font-weight:700}.strn,.tg.str{display:inline-block;width:fit-content;border-radius:6px;padding:1px 6px;font-size:11.5px;font-weight:800;line-height:1.35;background:light-dark(#ffe2b8,#5a3a08);color:light-dark(#6b3c00,#ffd08a)}.strn{margin-top:4px}.strn .phn{display:none}@media (max-width:640px){.strn{font-size:10.5px;padding:1px 4px}.strn .dsk{display:none}.strn .phn{display:inline}}.strn.s7,.tg.str.s7{background:light-dark(#c62828,#d13b3b);color:#fff}.tg.hos{color:var(--bad);font-weight:800}
 .hint{font-size:13px;color:var(--mut);margin:0}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-weight:600;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw}
 #toast.on{opacity:1}
@@ -1157,6 +1157,7 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
       <span><span class="sw" style="border:2px dashed var(--ink)"></span> cover</span>
       <span><span class="sw" style="position:relative;background:radial-gradient(circle,transparent 3px,var(--ink) 3px 5px,transparent 5px)"></span> changed by hand</span>
       <span>Days this week: <span class="sw dw6"></span> 6–7 <span class="sw dw4"></span> 4 <span class="sw dw3"></span> 1–3 <span class="sw dw0"></span> 0</span>
+      <span><span class="tg str">6 days · 72h</span> <span class="tg str s7">7 days · 84h</span> days in a row without a day off, last week included</span>
     </div>
     <div id="iss"></div>
     <div id="grid"></div>
@@ -2580,6 +2581,19 @@ function hosCheck(all,prev,add){
     if(ov.length)add(ov[0],r,'warn',`${r.p.name} reaches ${most} hours in 7 days (on ${ov.map(d=>DAYS[d]).join(', ')}; at most ${L.max} hours in Settings)`);
   }
 }
+// days worked in a row without a day off, last week's included (user asked, Dec 2026). From the 6th day Week At A Glance
+// shows it with the hours, 12 a day: 6 days = 72, 7 = 84. Not tied to the limits in Settings.
+function streakCheck(all,prev){
+  for(const r of all){
+    const on=new Map(shiftsOf(r,prev).map(x=>[x.d,x.drive]));r.str=0;
+    for(const c of r.cells){
+      if(!on.has(c.d))continue;
+      let n=0,dr=false;for(let e=c.d;on.has(e);e--){n++;dr=dr||on.get(e)}
+      if(n>5&&dr){c.str=n;r.str=Math.max(r.str,n)}
+    }
+  }
+}
+const strTxt=n=>`${n} days straight, ${n*12} hours`;
 // what a shift on day d at hour t would mean for this person: the shortest time off on either side, and the most hours in
 // any 7 days that include it
 function hosIf(x,d,t){
@@ -2709,7 +2723,7 @@ function plan(lite){
   }
   // hours and time off between shifts, with last week's shifts
   // (a created week only counts last week when that one was created too: otherwise last week is only a guess)
-  const prev=lite?null:lastWeek(),hp=prev&&(S.snaps[ymd(addD(parse(S.week),-7))]||!snap)?prev:null;if(prev)hosCheck(all,hp,add);
+  const prev=lite?null:lastWeek(),hp=prev&&(S.snaps[ymd(addD(parse(S.week),-7))]||!snap)?prev:null;if(prev){hosCheck(all,hp,add);streakCheck(all,hp)}
   // dispatch desks: the number on duty against Settings (Kelfield 1, Zenway morning 1, Zenway night 1), and desk rules for some days
   const dnD=snap&&Array.isArray(snap.dispD)&&snap.dispD.length===7?snap.dispD.map(m=>dispOf({disp:m})):snap&&snap.disp?DAYS.map(()=>dispOf({disp:snap.disp})):PX().dispDay(S.week);
   for(let d=0;d<7;d++){
@@ -2880,16 +2894,17 @@ function cellHtml(r,c){
   }else s=`<span class="sx">${STN[c.st]}</span>`;
   if(c.st==='W'&&c.run)s+=`<span class="tg run">★ ${esc(c.run.note||'Special run')}</span>`;
   if(c.hosW)s+='<span class="tg hos">⚠ Rest</span>';
+  if(c.str)s+=`<span class="tg str${c.str>6?' s7':''}">${c.str} days · ${c.str*12}h</span>`;
   if(c.note)s+=`<span class="ntx">${esc(c.note)}</span>`;
-  const lab=`${r.p.name}, ${DAYF[c.d]}: ${c.st==='W'?fmtT(c.t)+(c.u?' unit '+c.u:''):STN[c.st]+(c.cal?' ('+calSpan(c.cal.from,c.cal.to)+')':'')}${c.hosW?'. '+c.hosW:''}${c.hosH?'. '+c.hosH:''}`;
-  return `<td><button type="button" class="${cls.join(' ')}"${c.st==='W'?' draggable="true"':''} data-k="c${esc(r.p.id)}_${c.d}" data-p="${esc(r.p.id)}" data-d="${c.d}" aria-label="${esc(lab)}"${c.hosW||c.hosH?` title="${esc([c.hosW,c.hosH].filter(Boolean).join('. '))}"`:''}>${s}</button></td>`;
+  const lab=`${r.p.name}, ${DAYF[c.d]}: ${c.st==='W'?fmtT(c.t)+(c.u?' unit '+c.u:''):STN[c.st]+(c.cal?' ('+calSpan(c.cal.from,c.cal.to)+')':'')}${c.hosW?'. '+c.hosW:''}${c.str?'. '+strTxt(c.str)+' without a day off':''}${c.hosH?'. '+c.hosH:''}`;
+  return `<td><button type="button" class="${cls.join(' ')}"${c.st==='W'?' draggable="true"':''} data-k="c${esc(r.p.id)}_${c.d}" data-p="${esc(r.p.id)}" data-d="${c.d}" aria-label="${esc(lab)}"${c.hosW||c.hosH||c.str?` title="${esc([c.hosW,c.str?strTxt(c.str)+' without a day off':'',c.hosH].filter(Boolean).join('. '))}"`:''}>${s}</button></td>`;
 }
 function nameCell(r){
   const p=r.p,isD=p.kind==='dispatcher';
   const badge=isD?`<span class="cb">${esc(DEPN[p.depot]||'Dispatch')}</span>${dLic(p)?`<span class="cb ${dLic(p)}">${dLic(p)==='BOTH'?'AZ/DZ':dLic(p)}</span>`:''}`:`<span class="cb ${esc(p.cls)}">${esc(p.cls==='BOTH'?'AZ/DZ':p.cls)}</span>`;
   const over=r.worked>r.days,w=r.worked;
   const dw=w>5?'dw6':w===4?'dw4':w===0?'dw0':w<=3?'dw3':'';
-  return `<th class="nm ${dw}" scope="row" title="${esc(p.name)}: ${w} day${w===1?'':'s'} this week"><button type="button" class="pn" data-edit="${esc(p.id)}">${esc(p.name)}</button><span class="meta">${badge}<span class="${over?'ov':''}">${r.worked}/${r.days} days</span>${r.home?`<span>#${esc(r.home)}</span>`:''}</span></th>`;
+  return `<th class="nm ${dw}" scope="row" title="${esc(p.name)}: ${w} day${w===1?'':'s'} this week"><button type="button" class="pn" data-edit="${esc(p.id)}">${esc(p.name)}</button><span class="meta">${badge}<span class="${over?'ov':''}">${r.worked}/${r.days} days</span>${r.home?`<span>#${esc(r.home)}</span>`:''}</span>${r.str?`<span class="strn${r.str>6?' s7':''}" title="${esc(strTxt(r.str)+' without a day off, last week included')}">⚠ ${r.str} days<span class="dsk"> straight</span> · ${r.str*12}<span class="dsk"> hours</span><span class="phn">h</span></span>`:''}</th>`;
 }
 function renderWeek(){
   const P=S.P,q=S.q.trim().toLowerCase(),ti=todayIdx();
