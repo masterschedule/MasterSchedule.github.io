@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="build" content="876bc045aefa">
+<meta name="build" content="3e376ef237ff">
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
@@ -864,6 +864,11 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .wst{display:inline-block;flex:0 0 auto;width:auto;max-width:max-content;height:auto;min-height:0;line-height:1.3;align-self:center;font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;border:1px solid currentColor;opacity:.85;white-space:nowrap}
 .lki{flex:none;vertical-align:-2px}.lkb{display:flex;gap:8px;flex-wrap:wrap}.lkb .btn,#lkwk{display:inline-flex;align-items:center;gap:6px}
 .lkn{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;padding:10px 14px;border:1.5px solid var(--ink);border-radius:10px;background:var(--card)}.lkn .lki{margin-top:3px}
+/* locked days have their own colour */
+:root{--lkt:light-dark(#dde2fa,#2a3160);--lkc:light-dark(#4a55b8,#9da8ff)}
+.lkn{background:var(--lkt);border-color:var(--lkc)}.dchips button.lkday{background:var(--lkt);border-color:var(--lkc)}.dchips button.lkday small{color:var(--ink)}
+.dchips button.lkday[aria-pressed=true]{background:var(--lkc);border-color:var(--lkc);color:var(--bg)}.dchips button.lkday[aria-pressed=true] small{color:var(--bg)}
+.dchips .dlk{background:var(--lkc)}.grid thead th.lkday{background:var(--lkt)}.grid .c.lkc:not(:focus-visible){outline:2px solid color-mix(in srgb,var(--lkc) 55%,transparent);outline-offset:-1px}.grid thead th.lkday{border-radius:8px 8px 0 0}
 .dlk{position:absolute;top:-7px;left:-7px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--bg);box-shadow:0 0 0 2px var(--bg)}.dlk .lki{width:11px;height:11px}
 .lkd .rm,.lkd .addb,.lkd .runo{display:none}.lkd li,.lkd li button{cursor:default}.dcol li .usel:disabled{opacity:1;cursor:default}.grid .c.lkc{cursor:default}
 .lkh{display:grid;place-items:center;width:28px;height:28px;margin:4px auto 0;padding:0;border:0;border-radius:7px;background:transparent;color:inherit;opacity:.55;cursor:pointer}.lkh:hover,.lkh:focus-visible{opacity:1;background:color-mix(in srgb,currentColor 15%,transparent)}.lkh.on{opacity:1}
@@ -3366,7 +3371,7 @@ function renderWeek(){
   let h=`<div class="scroll"><table class="grid"><thead><tr><th class="nm"><span class="nmh">Name ${rSortSel('rsort3')}</span></th>`;
   const wkL=weekLocked(S.week);{const b=$('lkwk');b.innerHTML=wkL?LKO+' Unlock week':LKI+' Lock week'}
   h+=DAYS.map((n,d)=>{const x=P.cov[d],on=x.AM+x.PM+x.NT;
-    return `<th class="${d===ti?'today':''}"><b>${n}</b>${dlab(d)}<span class="hc">${on} driving${x.sick?` · <em>${x.sick} away</em>`:''}</span>${P.hol[d]?`<span class="hol" title="${esc(holTxt(P.hol[d]))}">${esc(holTxt(P.hol[d]))}</span>`:''}${x.urg&&!pastDay(d)?`<span class="hi">${x.urg} to fix</span>`:''}${wkL?'':`<button type="button" class="lkh${P.lock[d]?' on':''}" data-lkd="${d}" title="${P.lock[d]?'Locked. Click to unlock this day':'Lock this day'}" aria-label="${P.lock[d]?'Unlock '+DAYF[d]:'Lock '+DAYF[d]}">${P.lock[d]?LKI:LKO}</button>`}</th>`}).join('');
+    return `<th class="${d===ti?'today':''}${P.lock[d]?' lkday':''}"><b>${n}</b>${dlab(d)}<span class="hc">${on} driving${x.sick?` · <em>${x.sick} away</em>`:''}</span>${P.hol[d]?`<span class="hol" title="${esc(holTxt(P.hol[d]))}">${esc(holTxt(P.hol[d]))}</span>`:''}${x.urg&&!pastDay(d)?`<span class="hi">${x.urg} to fix</span>`:''}${wkL?'':`<button type="button" class="lkh${P.lock[d]?' on':''}" data-lkd="${d}" title="${P.lock[d]?'Locked. Click to unlock this day':'Lock this day'}" aria-label="${P.lock[d]?'Unlock '+DAYF[d]:'Lock '+DAYF[d]}">${P.lock[d]?LKI:LKO}</button>`}</th>`}).join('');
   h+='</tr></thead><tbody>';
   for(const g of groups){
     const rows=g.rows.filter(show);if(!rows.length)continue;
@@ -3436,7 +3441,7 @@ function lastWeek(){
 function renderDay(){
   const P=S.P,d=S.day,LW=lwDays();
   const lwTag=r=>has(LW[r.p.id])?`<span class="lw" title="${esc(`${r.p.name} worked ${LW[r.p.id]} day${LW[r.p.id]===1?'':'s'} last week`)}">LW ${LW[r.p.id]}</span>`:'';
-  setHtml($('dchips'),DAYS.map((n,i)=>`<button type="button" data-day="${i}" aria-pressed="${i===d}" title="${P.cov[i].iss?P.cov[i].iss+' to fix':'Nothing to fix'}">${n}<small>${dlab(i)}</small><i class="ddot ${P.cov[i].iss?pastDay(i)?'was':'bad':'ok'}" aria-label="${P.cov[i].iss?P.cov[i].iss+' to fix':'nothing to fix'}">${P.cov[i].iss||''}</i>${P.lock[i]?`<i class="dlk" title="Locked">${LKI}</i>`:''}</button>`).join(''));
+  setHtml($('dchips'),DAYS.map((n,i)=>`<button type="button"${P.lock[i]?' class="lkday"':''} data-day="${i}" aria-pressed="${i===d}" title="${P.cov[i].iss?P.cov[i].iss+' to fix':'Nothing to fix'}">${n}<small>${dlab(i)}</small><i class="ddot ${P.cov[i].iss?pastDay(i)?'was':'bad':'ok'}" aria-label="${P.cov[i].iss?P.cov[i].iss+' to fix':'nothing to fix'}">${P.cov[i].iss||''}</i>${P.lock[i]?`<i class="dlk" title="Locked">${LKI}</i>`:''}</button>`).join(''));
   if(!P.all.length){$('board').innerHTML=`<div class="empty"><p>${S.ready.p||S.local?'No one on the roster yet.':'Loading the schedule…'}</p></div>`;return}
   const {cols,disp,away}=dayData(d),x=P.cov[d],Wn=P.winD(d),LKD=!!P.lock[d];
   let h=`<div class="dtitle"><div><h2>${DAYF[d]}, ${dlab(d)}${P.hol[d]?` <button type="button" class="hol" data-holo="${dsOf(d)}" title="Open this holiday">${esc(holTxt(P.hol[d]))}</button>`:''}</h2><div class="hint">${x.AM+x.PM+x.NT} driving · ${x.T.size} tractors · ${x.S.size} straight trucks${x.iss?` · <details class="fixd" id="fixd" ${S.fixOpen?'open':''}><summary>${x.iss} to fix</summary><ul>${x.fix.map(i=>`<li>${i.cv&&!LKD?`<button type="button" data-cv="${esc(i.pid)}" data-d="${d}" title="Shows who can take this shift">${esc(i.txt)} · <u>Find cover</u></button>`:i.pid?`<button type="button" data-p="${esc(i.pid)}" data-d="${d}" title="Open this driver">${esc(i.txt)}</button>`:`<span>${esc(i.txt)}</span>`}</li>`).join('')}</ul></details>`:''}</div></div>${lkBtns(d)}</div>${lkNote(d)}`;
