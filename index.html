@@ -58,6 +58,23 @@
   function source(cb){try{var app=firebase.initializeApp(FLEET_CFG,'fleet');app.firestore().doc('public/status').onSnapshot(function(s){cb(s.exists?((s.data()||{}).units||{}):{})},function(){cb({})})}catch(e){}}
   window.NRVFleet={wrap:wrap,overlay:overlay,source:source,setMap:function(m){MAP=m||{}},status:function(){return ok}};
 })();
+// Auto update: when a new version of this page is put live, an open copy reloads itself,
+// so an old copy left open on a computer or phone never misses the Fleet link.
+// It checks every 2 minutes and when the tab is shown again, and reloads only when nothing is being typed
+// and no form is open, so no unsaved work is lost.
+(function(){
+  var seen=null,newer=false,busy=false;
+  function idle(){var a=document.activeElement,t=a&&a.tagName;
+    return !document.querySelector('dialog[open]')&&!(t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||(a&&a.isContentEditable))}
+  function stamp(r){return r.headers.get('last-modified')||r.headers.get('etag')}
+  function check(){if(busy||newer)return;busy=true;
+    fetch(location.pathname+'?au='+Date.now(),{method:'HEAD',cache:'no-store'}).then(function(r){
+      var s=r.ok&&stamp(r);if(!s)return;if(seen===null)seen=s;else if(s!==seen)newer=true;
+    }).catch(function(){}).then(function(){busy=false;tryReload()})}
+  function tryReload(){if(newer&&idle())location.reload()}
+  check();setInterval(check,120000);setInterval(tryReload,5000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)check()});
+})();
 
 // Master Schedule on GitHub Pages: data lives in Firebase (Cloud Firestore), shared live with everyone signed in.
 // This file gives the schedule app the same small database interface it used inside Claude, plus:
@@ -3710,7 +3727,7 @@ function renderUnits(){
         +`<td>${usel(u,'type','Type',[['T','Tractor (AZ)'],['S','Straight truck (DZ)']],u.type)}</td>`
         +`<td>${u.type==='S'?usel(u,'pallets','Max pallets',[['','Not set']].concat(PAL_OPTS.map(n=>[String(n),n+' pallets'])),has(u.pallets)?u.pallets:''):'<span style="color:var(--mut)">–</span>'}</td>`
         +`<td>${usel(u,'depot','Parked at',DEPS.map(k=>[k,DEPN[k]]).concat(DEPS.includes(u.depot)?[]:[[u.depot,u.depot]]),u.depot)}</td>`
-        +`<td class="${u.active===false?'out':''}">${usel(u,'active','Status',[['1','In service'],['','Out of service']],(u._fleetOff?u._activeRaw:u.active)===false?'':'1')}${fleetOut(u)?`<div class="fltn">⛔ Out of service in Fleet${u.fleet.r?': '+esc(u.fleet.r):''}</div>`:fleetMinor(u)?`<div class="fltn m">⚠ ${esc(fleetMinor(u))}</div>`:''}${svcCell(u)}</td>`
+        +`<td class="${u.active===false?'out':''}">${fleetOut(u)?`<select class="rs fltx" disabled aria-label="${esc('Status for unit '+u.unit)}" title="Out of service in the Fleet app. It goes back in service by itself when it is marked Fixed there."><option selected>Out of service</option></select>`:usel(u,'active','Status',[['1','In service'],['','Out of service']],u.active===false?'':'1')}${fleetOut(u)?`<div class="fltn">⛔ Set by the Fleet app${u.fleet.r?': '+esc(u.fleet.r):''}</div>`:fleetMinor(u)?`<div class="fltn m">⚠ ${esc(fleetMinor(u))}</div>`:''}${svcCell(u)}</td>`
         +`<td>${(assigned[String(u.unit)]||[]).map(esc).join(', ')||'<span style="color:var(--mut)">Auto</span>'}</td>`
         +`<td>${us.length?`<span class="uwk"><b>${new Set(us.map(x=>x.c.d)).size}d</b>${who.map(n=>`<span class="nch">${esc(n)}</span>`).join('')}</span>`:'<span style="color:var(--mut)">Spare</span>'}</td><td><button class="umore" type="button" data-unit="${esc(u.id)}" title="${esc('Note or delete unit '+u.unit)}" aria-label="${esc('Note or delete unit '+u.unit)}">⋯</button></td></tr>`}).join('');
   }
@@ -4034,7 +4051,7 @@ function openUnit(id,sd){
     <label>Parked at<select id="u-d">${DEPS.map(k=>`<option value="${k}" ${u.depot===k?'selected':''}>${DEPN[k]}</option>`).join('')}</select></label>
     <label>Max pallets (straight trucks)<select id="u-p"><option value="">Not set</option>${PAL_OPTS.map(n=>`<option value="${n}" ${Number(u.pallets)===n?'selected':''}>${n} pallets</option>`).join('')}</select></label>
   </div>
-  <label class="chk"><input type="checkbox" id="u-a" ${(u._fleetOff?u._activeRaw:u.active)!==false?'checked':''}> In service</label>${fleetOut(u)?`<p class="fltn">⛔ Out of service in the Fleet app${u.fleet.r?': '+esc(u.fleet.r):''}. It stays out of the schedule until it is marked Fixed there.</p>`:''}
+  <label class="chk"><input type="checkbox" id="u-a" ${fleetOut(u)?'disabled':u.active!==false?'checked':''}> In service</label>${fleetOut(u)?`<p class="fltn">⛔ Out of service in the Fleet app${u.fleet.r?': '+esc(u.fleet.r):''}. It goes back in service by itself when it is marked Fixed there.</p>`:''}
   <label>Note<input id="u-note" maxlength="80" value="${esc(u.note||'')}" placeholder="e.g. tail lift slow"></label>
   <fieldset id="u-sv"><legend>Service dates</legend><p class="hint">The truck is not used on these days and comes back by itself after. Drivers who have it get their backup truck, or a free one.</p><div id="u-svl"></div><button class="btn sm" type="button" id="u-sva">+ Add dates</button></fieldset></div>
   <div class="dft">${ex?'<button class="btn dg" type="button" id="u-del">Delete unit</button>':''}<span class="sp"></span><button class="btn" type="button" data-x="close">Cancel</button><button class="btn p" type="submit">Save</button></div>`;

@@ -51,6 +51,23 @@
   function source(cb){try{var app=firebase.initializeApp(FLEET_CFG,'fleet');app.firestore().doc('public/status').onSnapshot(function(s){cb(s.exists?((s.data()||{}).units||{}):{})},function(){cb({})})}catch(e){}}
   window.NRVFleet={wrap:wrap,overlay:overlay,source:source,setMap:function(m){MAP=m||{}},status:function(){return ok}};
 })();
+// Auto update: when a new version of this page is put live, an open copy reloads itself,
+// so an old copy left open on a computer or phone never misses the Fleet link.
+// It checks every 2 minutes and when the tab is shown again, and reloads only when nothing is being typed
+// and no form is open, so no unsaved work is lost.
+(function(){
+  var seen=null,newer=false,busy=false;
+  function idle(){var a=document.activeElement,t=a&&a.tagName;
+    return !document.querySelector('dialog[open]')&&!(t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||(a&&a.isContentEditable))}
+  function stamp(r){return r.headers.get('last-modified')||r.headers.get('etag')}
+  function check(){if(busy||newer)return;busy=true;
+    fetch(location.pathname+'?au='+Date.now(),{method:'HEAD',cache:'no-store'}).then(function(r){
+      var s=r.ok&&stamp(r);if(!s)return;if(seen===null)seen=s;else if(s!==seen)newer=true;
+    }).catch(function(){}).then(function(){busy=false;tryReload()})}
+  function tryReload(){if(newer&&idle())location.reload()}
+  check();setInterval(check,120000);setInterval(tryReload,5000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)check()});
+})();
 
 // Master Schedule on GitHub Pages: data lives in Firebase (Cloud Firestore), shared live with everyone signed in.
 // This file gives the schedule app the same small database interface it used inside Claude, plus:
