@@ -11,8 +11,12 @@
 //  - "oos" (out of service in Fleet): the truck counts as out of service on the schedule (active:false), with the reason
 //  - "minor": the truck stays usable and carries a caution with the issue
 // The schedule's own records never get the fleet status: every save of a truck strips it off first.
+// It works both ways: putting a truck in or out of service here changes it in the Fleet app (setService below).
+// That needs the fleet team password, once per device; a device already signed in to the Fleet app is not asked.
 (function(){
-  var MAP={},ok=false;
+  var MAP={},ok=false,fapp=null,WR=null,PREV={},LSK='nrv_fleet_status';
+  // last known status, so a truck stays blocked when the Fleet app cannot be reached
+  function lastMap(){try{return JSON.parse(localStorage.getItem(LSK)||'{}')||{}}catch(e){return {}}}
   function keyOf(id,v){return String((v&&v.unit!=null)?v.unit:id)}
   // the truck as the schedule sees it: its own record plus the fleet status
   function overlay(id,v){
@@ -31,7 +35,14 @@
     return d;
   }
   function wrap(db,subscribe){
-    var raw={},subs=[];
+    var raw={},subs=[],healed={};
+    function redo(){subs.forEach(function(s){if(s.last)try{s.cb(snapOf(s.last))}catch(e){}})}
+    // the Fleet app decides for its trucks: the schedule's own setting goes back to in service, so the truck is free
+    // here as soon as the Fleet app releases it
+    function heal(){if(!ok||!window.NRVFleet.canWrite)return;Object.keys(raw).forEach(function(id){var v=raw[id],st=v&&MAP[keyOf(id,v)];
+      if(st&&st.s==='oos'&&v.active===false&&!healed[id]){healed[id]=1;db.collection('units').doc(id).update({active:true}).catch(function(){})}})}
+    WR={raw:raw,own:function(id){return raw[id]&&raw[id].active===false?db.collection('units').doc(id).update({active:true}):Promise.resolve()},
+      put:function(k,e){MAP=Object.assign({},MAP);if(e)MAP[k]=e;else delete MAP[k];redo()}};
     function snapOf(s){
       var docs=s.docs.map(function(x){var v=x.data();raw[x.id]=v;return {id:x.id,exists:true,metadata:x.metadata,data:function(){return overlay(x.id,v)},get:function(f){var o=overlay(x.id,v);return o?o[f]:undefined}}});
       return {docs:docs,size:docs.length,empty:!docs.length,metadata:s.metadata,docChanges:function(){return s.docChanges?s.docChanges():[]},forEach:function(f){docs.forEach(f)}};
@@ -39,24 +50,70 @@
     function unitsColl(c){
       return Object.assign({},c,{
         onSnapshot:function(cb,err){var sub={cb:cb,last:null};subs.push(sub);
-          var un=c.onSnapshot(function(s){sub.last=s;cb(snapOf(s))},err);
+          var un=c.onSnapshot(function(s){sub.last=s;cb(snapOf(s));heal()},err);
           return function(){var i=subs.indexOf(sub);if(i>=0)subs.splice(i,1);if(typeof un==='function')un()}},
         doc:function(id){var r=c.doc(id);return Object.assign({},r,{
           set:function(d){return r.set(clean(id,d,raw[id]))},
           update:function(f){return r.update(clean(id,f,raw[id]))}})}
       });
     }
-    subscribe(function(map){MAP=map||{};ok=true;subs.forEach(function(s){if(s.last)try{s.cb(snapOf(s.last))}catch(e){}})});
+    MAP=lastMap();
+    subscribe(function(map){MAP=map||{};ok=true;try{localStorage.setItem(LSK,JSON.stringify(MAP))}catch(e){}redo();heal()});
     return Object.assign({},db,{
       collection:function(n){var c=db.collection(n);return n==='units'?unitsColl(c):c},
       doc:function(p){var r=db.doc(p),a=String(p).split('/');if(a[0]!=='units')return r;var id=a[1];
         return Object.assign({},r,{set:function(d){return r.set(clean(id,d,raw[id]))},update:function(f){return r.update(clean(id,f,raw[id]))}})}
     });
   }
-  // live source: the fleet app's Firebase project, read-only, no sign-in. If it cannot be reached, nothing is laid over.
+  // live source: the fleet app's Firebase project. Reading the status needs no sign-in; changing a truck does.
   var FLEET_CFG={apiKey:"AIzaSyAKiUbBMinxWNXFcYXVD1vxURPAzs-oWNw",authDomain:"burnac-fleet.firebaseapp.com",projectId:"burnac-fleet",storageBucket:"burnac-fleet.firebasestorage.app",messagingSenderId:"110113706857",appId:"1:110113706857:web:97f6ba16c21ab4c91223f8"};
-  function source(cb){try{var app=firebase.initializeApp(FLEET_CFG,'fleet');app.firestore().doc('public/status').onSnapshot(function(s){cb(s.exists?((s.data()||{}).units||{}):{})},function(){cb({})})}catch(e){}}
-  window.NRVFleet={wrap:wrap,overlay:overlay,source:source,setMap:function(m){MAP=m||{}},status:function(){return ok}};
+  function source(cb){try{fapp=firebase.initializeApp(FLEET_CFG,'fleet');fapp.firestore().doc('public/status').onSnapshot(function(s){cb(s.exists?((s.data()||{}).units||{}):{})},function(){})}catch(e){}}
+
+  /* ---------- from the schedule to the Fleet app ---------- */
+  var TEAM='team@burnac-fleet.app';
+  function h(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function say(t){try{toast(t)}catch(e){}}
+  // a small question box; act returns a promise: resolved = close, rejected = show why and stay open
+  function ask(body,okText,act){return new Promise(function(done){
+    var d=document.createElement('dialog');d.className='fltd';
+    d.innerHTML='<form>'+body+'<p class="bad" aria-live="polite"></p><div class="row"><button type="button" class="btn">Cancel</button><button type="submit" class="btn p">'+h(okText)+'</button></div></form>';
+    document.body.appendChild(d);var res=false,b=d.querySelectorAll('button');
+    b[0].onclick=function(){d.close()};d.addEventListener('close',function(e){e.stopPropagation();d.remove();done(res)});
+    d.querySelector('form').addEventListener('submit',function(e){e.preventDefault();e.stopPropagation();b[1].disabled=true;
+      Promise.resolve(act?act(d):0).then(function(){res=true;d.close()},function(m){b[1].disabled=false;d.querySelector('.bad').textContent=m})});
+    d.showModal()})}
+  function user(){return new Promise(function(r){var un=fapp.auth().onAuthStateChanged(function(u){setTimeout(function(){un()},0);r(u)},function(){r(null)})})}
+  function signIn(){return user().then(function(u){if(u)return true;
+    return ask('<h2>Fleet password</h2><p>This also changes the truck in the Fleet app. Enter the fleet team password once on this device.</p><input type="password" autocomplete="current-password" aria-label="Fleet team password" required>','Continue',function(d){
+      return fapp.auth().signInWithEmailAndPassword(TEAM,d.querySelector('input').value).catch(function(e){var c=(e&&e.code)||'';
+        throw /credential|password/.test(c)?'Wrong password.':/too-many/.test(c)?'Too many tries. Wait a few minutes and try again.':/network/.test(c)?'No internet connection.':'Could not sign in ('+c+').'})})})}
+  function openIss(u){if(Array.isArray(u.issueList))return u.issueList.filter(function(i){return i&&i.status!=='Completed'});return u.issues?[{text:String(u.issues),start:''}]:[]}
+  // on = in service. Gives 'own' when the Fleet app has no part in it (the schedule saves its own setting), 'done' or 'no'.
+  function setService(id,on){
+    var st=MAP[String(id)],out=!!(st&&st.s==='oos'),v=WR&&WR.raw[id],k=v?keyOf(id,v):String(id);
+    if(!fapp||!WR||(on&&!out))return Promise.resolve('own');
+    if(!on&&out)return Promise.resolve('done');
+    var fs=fapp.firestore(),ref=fs.doc('units/'+k),pub=fs.doc('public/status');
+    function run(again){return signIn().then(function(yes){if(!yes)return 'no';
+      return ref.get({source:'server'}).then(function(s){var u=s.exists&&s.data();
+        if(!u||!/tractor|straight/i.test(u.type||''))return 'own';
+        var iss=openIss(u).map(function(i){return i.text}).filter(Boolean);
+        var go=on&&iss.length&&!PREV[k]?ask('<h2>Put '+h(k)+' back in service?</h2><p>The Fleet app still has '+(iss.length===1?'an open issue':iss.length+' open issues')+' on it:</p><ul>'+iss.map(function(t){return '<li>'+h(t)+'</li>'}).join('')+'</ul><p>The truck can be used again and shows as Minor. The issues stay open in the Fleet app until they are marked Fixed.</p>','Put back in service'):Promise.resolve(true);
+        return go.then(function(y){if(!y)return 'no';var ent=null,prev='';
+          return fs.runTransaction(function(t){return Promise.all([t.get(ref),t.get(pub)]).then(function(a){
+            var u=a[0].data(),L=openIss(u),m=Object.assign({},(a[1].exists&&a[1].data().units)||{});prev=u.flag||'N/A';
+            var flag=on?(PREV[k]&&PREV[k]!=='Flagged - Out of Service'?PREV[k]:L.length?'Flagged - Minor':'N/A'):'Flagged - Out of Service';
+            if(flag==='Flagged - Minor'&&!L.length)flag='N/A';
+            ent=!on||(flag==='Flagged - Minor')?{s:on?'minor':'oos',r:L.map(function(i){return i.text}).filter(Boolean).join('; '),since:L.map(function(i){return i.start}).filter(Boolean).sort()[0]||''}:null;
+            if(ent)m[k]=ent;else delete m[k];var now=new Date().toISOString();
+            t.update(ref,{flag:flag,updatedAt:now,updatedByName:(window.NRVFleet.who||'Schedule')+' (schedule)'});
+            t.set(pub,{units:m,updatedAt:now})})
+          }).then(function(){if(on)delete PREV[k];else PREV[k]=prev;return WR.own(id).catch(function(){})}).then(function(){WR.put(k,ent);return 'done'})})})
+    }).catch(function(e){var c=String((e&&e.code)||'');
+      if(!again&&/permission|unauth|token|user-/.test(c))return fapp.auth().signOut().then(function(){return run(true)});
+      say('Not changed: the Fleet app could not be updated ('+(c||'no connection')+'). Try again.');return 'no'})}
+    return run(false)}
+  window.NRVFleet={wrap:wrap,overlay:overlay,source:source,setMap:function(m){MAP=m||{}},status:function(){return ok},setService:setService,canWrite:false,who:''};
 })();
 // Auto update: when a new version of this page is put live, an open copy reloads itself,
 // so an old copy left open on a computer or phone never misses the Fleet link.
@@ -232,6 +289,7 @@
       wrapRestore();
       bar();
       mountAcc();
+      if(window.NRVFleet){window.NRVFleet.canWrite=role!=='viewer';window.NRVFleet.who=me.displayName||myEmail.split('@')[0]}
       resolveDb(window.NRVFleet?window.NRVFleet.wrap(db,window.NRVFleet.source):db);
     }).catch(function(err){
       var c=(err&&err.code)||'';
@@ -976,7 +1034,8 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
 /* Fleet link */
 .spl li:has(.fltr){flex-wrap:wrap}
 .fltm{display:inline-block;font-size:11px;color:#a35f00;background:#fff1da;border-radius:4px;padding:0 4px;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fltx{background:#c62828!important;color:#fff!important;font-weight:700;cursor:default}
+.fltx{background:#c62828!important;color:#fff!important;font-weight:700}
+.fltd{max-width:440px;width:calc(100% - 32px);border:1px solid var(--line,#ccc);border-radius:14px;padding:18px 20px;background:var(--card,#fff);color:inherit}.fltd h2{margin:0 0 8px;font-size:20px}.fltd p{margin:8px 0}.fltd ul{margin:8px 0;padding-left:20px}.fltd input{width:100%;box-sizing:border-box;font-size:16px;padding:9px 10px;border:1.5px solid var(--line,#ccc);border-radius:9px;background:transparent;color:inherit}.fltd .bad{color:#c62828;min-height:1.2em}.fltd .row{display:flex;gap:10px;justify-content:flex-end}
 .fltr{display:block;flex-basis:100%;color:#c62828;font-size:11px;margin-top:1px}
 .fltn{color:#c62828;font-size:12px;margin-top:3px}.fltn.m{color:#a35f00}
 /* View Schedule: Spare Units card */
@@ -2943,7 +3002,11 @@ async function put(col,id,data){
   if(col==='ov'){const [w,pid,d]=id.split('_');if(w===S.week){if(data)S.ov[pid+'_'+d]=data;else delete S.ov[pid+'_'+d]}render()}else localApply(col,id,data);
   return queueWrite(key,async()=>{const ref=db.collection(col).doc(id);if(data)await ref.set(data);else await ref.delete()});
 }
+// Fleet link: a truck's service change goes to the Fleet app; false = not changed. Trucks the Fleet app does not have stay the schedule's own.
+async function fleetSet(id,on){return window.NRVFleet&&NRVFleet.setService&&!S.local&&db?await NRVFleet.setService(id,on):'own'}
 async function patch(col,id,fields){
+  if(col==='units'&&'active' in fields){const r=await fleetSet(id,fields.active!==false);if(r==='no')return false;
+    if(r==='done'){fields={...fields};delete fields.active;if(!Object.keys(fields).length){flashKey('u'+id);S.dirty=false;render();return true}}}
   flashKey((col==='units'?'u':'r')+id);
   const arr=col==='people'?S.people:S.units;const i=arr.findIndex(x=>x.id===id);
   if(i>=0)arr[i]={...arr[i],...fields};
@@ -3137,7 +3200,7 @@ function renderDay(){
     // still on a truck that is already out of service: take it off them, or put it back
     const dead=cur&&!own&&P.UM[cur]&&P.UM[cur].active===false;
     const extra=dead?'':cur&&!own?`<option value="${esc(cur)}" selected>${esc(cur)}</option>`:'';
-    return `<select class="usel${c.type==='T'?' T':''}${c.clash||c.nounit||c.rsvW?' bad':''}" data-us="1" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc('Unit for '+r.p.name+' on '+DAYF[d])}">${own?`<optgroup label="Truck now">${one(own)}<option value="__oos">⛔ Put ${esc(cur)} out of service</option><option value="__svc">🔧 Book service dates for ${esc(cur)}…</option></optgroup>`:dead?`<optgroup label="Truck now"><option value="${esc(cur)}" selected>${esc(cur)} · out of service${esc(fleetWhy(P.UM[cur]))}</option><option value="__oos">↻ Take ${esc(cur)} off, give another truck</option>${fleetOut(P.UM[cur])?`<option value="" disabled>Back in service when it is marked Fixed in the Fleet app</option>`:`<option value="__in">✓ Put ${esc(cur)} back in service</option>`}</optgroup>`:''}<option value="" ${cur?'':'selected'}>${cur?'Auto (planner picks)':'No unit'}</option>${extra}${ty.map(og).join('')}</select>`;
+    return `<select class="usel${c.type==='T'?' T':''}${c.clash||c.nounit||c.rsvW?' bad':''}" data-us="1" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc('Unit for '+r.p.name+' on '+DAYF[d])}">${own?`<optgroup label="Truck now">${one(own)}<option value="__oos">⛔ Put ${esc(cur)} out of service</option><option value="__svc">🔧 Book service dates for ${esc(cur)}…</option></optgroup>`:dead?`<optgroup label="Truck now"><option value="${esc(cur)}" selected>${esc(cur)} · out of service${esc(fleetWhy(P.UM[cur]))}</option><option value="__oos">↻ Take ${esc(cur)} off, give another truck</option><option value="__in">✓ Put ${esc(cur)} back in service</option></optgroup>`:''}<option value="" ${cur?'':'selected'}>${cur?'Auto (planner picks)':'No unit'}</option>${extra}${ty.map(og).join('')}</select>`;
   };
   const li=({r,c})=>`<li class="s-${shOf(c.t)}${c.o?' ed':''}${c.clash||c.nounit||c.rsvW||c.hosW?' bad':''}" draggable="true" tabindex="0" data-k="b${esc(r.p.id)}" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc(`${r.p.name}, ${fmtR(c.t)}, truck ${c.u||'none'} at ${DEPN[c.dep]||c.dep}. Drag to move, or press Enter to edit.`)}">`
       +`<span class="t">${fmtT(c.t)}<small>to ${fmtT(c.t+12)}</small></span><span class="n">${esc(r.p.name)}<small>${esc(clsOf(r,c))}</small>${c.run?`<button type="button" class="runn" data-runpick="${esc(c.run.id)}" data-d="${d}" title="Pick who does this run">★ ${esc(c.run.note||'Special run')}</button>`:''}${r.worked>r.days?`<b class="ovd" title="${esc(`${r.p.name} is booked ${r.worked} days this week; their regular week is ${r.days}`)}">⚠ ${r.worked}/${r.days} days ${lwTag(r)}</b>`:`<span class="wdn" title="${esc(`${r.p.name} works ${r.worked} of a usual ${r.days} days this week`)}">${r.worked} day${r.worked===1?'':'s'} ${lwTag(r)}</span>`}</span><span class="uc">${uDrop(r,c)}<span class="ut">Truck at ${dtag(c.dep)}</span>${c.u&&fleetMinor(P.UM[String(c.u)])?`<span class="fltm" title="${esc('Fleet: '+fleetMinor(P.UM[String(c.u)]))}">⚠ ${esc(fleetMinor(P.UM[String(c.u)]))}</span>`:''}</span>`
@@ -3185,7 +3248,7 @@ const fleetMinor=u=>u&&u.fleet&&u.fleet.s==='minor'?(u.fleet.r||'minor issue'):'
 // View Schedule: Spare Units card under Provincial
 function spareCard(d){
   const L=spareUnits(d),inS=L.filter(x=>!x.out).length;
-  const grp=(t,lab)=>{const G=L.filter(x=>x.u.type===t);return G.length?`<h4>${lab}<span class="cl">${G.length}</span></h4><ul class="spl">${G.map(({u,out,night,svc})=>`<li class="${out?'out':''}"><span class="u ${t==='T'?'T':''}">${esc(u.unit)}</span>${DEPS.includes(u.depot)?`<i class="d d-${u.depot}">${u.depot}</i>`:`<small>${esc(u.depot||'')}</small>`}${u.type==='S'&&has(u.pallets)?`<small>${esc(u.pallets)} pal</small>`:''}${night?`<small class="ntag" title="${esc('Free in the day. '+night.name+' starts on it at '+fmtT(night.t)+'.')}">Night ${fmtT(night.t)}</small>`:''}${fleetMinor(u)?`<small class="fltm" title="${esc('Fleet: '+fleetMinor(u))}">⚠ ${esc(fleetMinor(u))}</small>`:''}<span class="sp"></span>${fleetOut(u)?`<span class="svc oos fltx" title="${esc('Out of service in the Fleet app'+(u.fleet.r?': '+u.fleet.r:'')+'. It comes back when it is marked Fixed there.')}">DO NOT USE</span>`:svc?`<button type="button" class="svc oos" data-unit="${esc(u.id)}" data-sdates="1" title="${esc('Away for service '+calSpan(svc.from,svc.to)+(svc.note?': '+svc.note:'')+'. Click to change the dates')}">Service to ${esc(svcUntil(svc))}</button>`:`<button type="button" class="svc ${out?'oos':'ins'}" data-svc="${esc(u.id)}" title="${esc('Click to mark unit '+u.unit+(out?' in service':' out of service'))}">${out?'Out of service':'In service'}</button>`}${fleetOut(u)&&u.fleet.r?`<small class="fltr">${esc(u.fleet.r)}</small>`:''}</li>`).join('')}</ul>`:''};
+  const grp=(t,lab)=>{const G=L.filter(x=>x.u.type===t);return G.length?`<h4>${lab}<span class="cl">${G.length}</span></h4><ul class="spl">${G.map(({u,out,night,svc})=>`<li class="${out?'out':''}"><span class="u ${t==='T'?'T':''}">${esc(u.unit)}</span>${DEPS.includes(u.depot)?`<i class="d d-${u.depot}">${u.depot}</i>`:`<small>${esc(u.depot||'')}</small>`}${u.type==='S'&&has(u.pallets)?`<small>${esc(u.pallets)} pal</small>`:''}${night?`<small class="ntag" title="${esc('Free in the day. '+night.name+' starts on it at '+fmtT(night.t)+'.')}">Night ${fmtT(night.t)}</small>`:''}${fleetMinor(u)?`<small class="fltm" title="${esc('Fleet: '+fleetMinor(u))}">⚠ ${esc(fleetMinor(u))}</small>`:''}<span class="sp"></span>${fleetOut(u)?`<button type="button" class="svc oos fltx" data-svc="${esc(u.id)}" title="${esc('Out of service in the Fleet app'+(u.fleet.r?': '+u.fleet.r:'')+'. Click to put it back in service, here and in the Fleet app.')}">DO NOT USE</button>`:svc?`<button type="button" class="svc oos" data-unit="${esc(u.id)}" data-sdates="1" title="${esc('Away for service '+calSpan(svc.from,svc.to)+(svc.note?': '+svc.note:'')+'. Click to change the dates')}">Service to ${esc(svcUntil(svc))}</button>`:`<button type="button" class="svc ${out?'oos':'ins'}" data-svc="${esc(u.id)}" title="${esc('Click to mark unit '+u.unit+(out?' in service':' out of service'))}">${out?'Out of service':'In service'}</button>`}${fleetOut(u)&&u.fleet.r?`<small class="fltr">${esc(u.fleet.r)}</small>`:''}</li>`).join('')}</ul>`:''};
   return `<div class="dcol spare"><h3 title="Units no one starts on during the day shift. A unit marked Night is used by a night driver and free in the day.">Spare Units<small>day shift · ${inS} ready${L.length-inS?` · ${L.length-inS} out`:''}</small></h3>${L.length?grp('T','Tractors')+grp('S','Straight trucks'):'<p class="none">Every unit is in use on the day shift.</p>'}</div>`;
 }
 // special run on View Schedule: click the ★ run name (or "no driver yet") to pick who does it that day. The picked
@@ -3727,7 +3790,7 @@ function renderUnits(){
         +`<td>${usel(u,'type','Type',[['T','Tractor (AZ)'],['S','Straight truck (DZ)']],u.type)}</td>`
         +`<td>${u.type==='S'?usel(u,'pallets','Max pallets',[['','Not set']].concat(PAL_OPTS.map(n=>[String(n),n+' pallets'])),has(u.pallets)?u.pallets:''):'<span style="color:var(--mut)">–</span>'}</td>`
         +`<td>${usel(u,'depot','Parked at',DEPS.map(k=>[k,DEPN[k]]).concat(DEPS.includes(u.depot)?[]:[[u.depot,u.depot]]),u.depot)}</td>`
-        +`<td class="${u.active===false?'out':''}">${fleetOut(u)?`<select class="rs fltx" disabled aria-label="${esc('Status for unit '+u.unit)}" title="Out of service in the Fleet app. It goes back in service by itself when it is marked Fixed there."><option selected>Out of service</option></select>`:usel(u,'active','Status',[['1','In service'],['','Out of service']],u.active===false?'':'1')}${fleetOut(u)?`<div class="fltn">⛔ Set by the Fleet app${u.fleet.r?': '+esc(u.fleet.r):''}</div>`:fleetMinor(u)?`<div class="fltn m">⚠ ${esc(fleetMinor(u))}</div>`:''}${svcCell(u)}</td>`
+        +`<td class="${u.active===false?'out':''}">${usel(u,'active','Status',[['1','In service'],['','Out of service']],u.active===false?'':'1').replace('class="rs"',fleetOut(u)?'class="rs fltx"':'class="rs"')}${fleetOut(u)?`<div class="fltn">⛔ Out in the Fleet app too${u.fleet.r?': '+esc(u.fleet.r):''}</div>`:fleetMinor(u)?`<div class="fltn m">⚠ ${esc(fleetMinor(u))}</div>`:''}${svcCell(u)}</td>`
         +`<td>${(assigned[String(u.unit)]||[]).map(esc).join(', ')||'<span style="color:var(--mut)">Auto</span>'}</td>`
         +`<td>${us.length?`<span class="uwk"><b>${new Set(us.map(x=>x.c.d)).size}d</b>${who.map(n=>`<span class="nch">${esc(n)}</span>`).join('')}</span>`:'<span style="color:var(--mut)">Spare</span>'}</td><td><button class="umore" type="button" data-unit="${esc(u.id)}" title="${esc('Note or delete unit '+u.unit)}" aria-label="${esc('Note or delete unit '+u.unit)}">⋯</button></td></tr>`}).join('');
   }
@@ -4051,7 +4114,7 @@ function openUnit(id,sd){
     <label>Parked at<select id="u-d">${DEPS.map(k=>`<option value="${k}" ${u.depot===k?'selected':''}>${DEPN[k]}</option>`).join('')}</select></label>
     <label>Max pallets (straight trucks)<select id="u-p"><option value="">Not set</option>${PAL_OPTS.map(n=>`<option value="${n}" ${Number(u.pallets)===n?'selected':''}>${n} pallets</option>`).join('')}</select></label>
   </div>
-  <label class="chk"><input type="checkbox" id="u-a" ${fleetOut(u)?'disabled':u.active!==false?'checked':''}> In service</label>${fleetOut(u)?`<p class="fltn">⛔ Out of service in the Fleet app${u.fleet.r?': '+esc(u.fleet.r):''}. It goes back in service by itself when it is marked Fixed there.</p>`:''}
+  <label class="chk"><input type="checkbox" id="u-a" ${u.active!==false?'checked':''}> In service</label>${fleetOut(u)?`<p class="fltn">⛔ Out of service in the Fleet app${u.fleet.r?': '+esc(u.fleet.r):''}. It goes back in service when it is marked Fixed there, or when you tick this.</p>`:''}
   <label>Note<input id="u-note" maxlength="80" value="${esc(u.note||'')}" placeholder="e.g. tail lift slow"></label>
   <fieldset id="u-sv"><legend>Service dates</legend><p class="hint">The truck is not used on these days and comes back by itself after. Drivers who have it get their backup truck, or a free one.</p><div id="u-svl"></div><button class="btn sm" type="button" id="u-sva">+ Add dates</button></fieldset></div>
   <div class="dft">${ex?'<button class="btn dg" type="button" id="u-del">Delete unit</button>':''}<span class="sp"></span><button class="btn" type="button" data-x="close">Cancel</button><button class="btn p" type="submit">Save</button></div>`;
@@ -4063,6 +4126,7 @@ function openUnit(id,sd){
       if(!a.value){toast('Pick the first day.');a.focus();return false}const to=b.value||a.value;if(to<a.value){toast('The last day comes before the first day.');b.focus();return false}
       svc.push({from:a.value,to,note:e.querySelector('.sv-n').value.trim()})}
     svc.sort((a,b)=>a.from<b.from?-1:1);
+    if(ex&&$('u-a').checked!==(u.active!==false)&&await fleetSet(ex.id,$('u-a').checked)==='no')return false;
     return put('units',ex?ex.id:n,{unit:n,type:$('u-t').value,pallets:$('u-p').value===''?'':Number($('u-p').value),depot:$('u-d').value,active:$('u-a').checked,note:$('u-note').value.trim(),...(svc.length||(ex&&ex.svc)?{svc}:{})});
   });
   const svRow=(x,f)=>{const e=document.createElement('div');e.className='svr';e.innerHTML=`<label>First day<input type="date" class="sv-a" value="${esc(x.from||'')}"></label><label>Last day<input type="date" class="sv-b" value="${esc(x.to||'')}"></label><label>What for<input class="sv-n" maxlength="60" value="${esc(x.note||'')}" placeholder="Safety, brakes"></label><button type="button" class="btn sm" title="Removes these dates">Remove</button>`;

@@ -4,8 +4,12 @@
 //  - "oos" (out of service in Fleet): the truck counts as out of service on the schedule (active:false), with the reason
 //  - "minor": the truck stays usable and carries a caution with the issue
 // The schedule's own records never get the fleet status: every save of a truck strips it off first.
+// It works both ways: putting a truck in or out of service here changes it in the Fleet app (setService below).
+// That needs the fleet team password, once per device; a device already signed in to the Fleet app is not asked.
 (function(){
-  var MAP={},ok=false;
+  var MAP={},ok=false,fapp=null,WR=null,PREV={},LSK='nrv_fleet_status';
+  // last known status, so a truck stays blocked when the Fleet app cannot be reached
+  function lastMap(){try{return JSON.parse(localStorage.getItem(LSK)||'{}')||{}}catch(e){return {}}}
   function keyOf(id,v){return String((v&&v.unit!=null)?v.unit:id)}
   // the truck as the schedule sees it: its own record plus the fleet status
   function overlay(id,v){
@@ -24,7 +28,14 @@
     return d;
   }
   function wrap(db,subscribe){
-    var raw={},subs=[];
+    var raw={},subs=[],healed={};
+    function redo(){subs.forEach(function(s){if(s.last)try{s.cb(snapOf(s.last))}catch(e){}})}
+    // the Fleet app decides for its trucks: the schedule's own setting goes back to in service, so the truck is free
+    // here as soon as the Fleet app releases it
+    function heal(){if(!ok||!window.NRVFleet.canWrite)return;Object.keys(raw).forEach(function(id){var v=raw[id],st=v&&MAP[keyOf(id,v)];
+      if(st&&st.s==='oos'&&v.active===false&&!healed[id]){healed[id]=1;db.collection('units').doc(id).update({active:true}).catch(function(){})}})}
+    WR={raw:raw,own:function(id){return raw[id]&&raw[id].active===false?db.collection('units').doc(id).update({active:true}):Promise.resolve()},
+      put:function(k,e){MAP=Object.assign({},MAP);if(e)MAP[k]=e;else delete MAP[k];redo()}};
     function snapOf(s){
       var docs=s.docs.map(function(x){var v=x.data();raw[x.id]=v;return {id:x.id,exists:true,metadata:x.metadata,data:function(){return overlay(x.id,v)},get:function(f){var o=overlay(x.id,v);return o?o[f]:undefined}}});
       return {docs:docs,size:docs.length,empty:!docs.length,metadata:s.metadata,docChanges:function(){return s.docChanges?s.docChanges():[]},forEach:function(f){docs.forEach(f)}};
@@ -32,24 +43,70 @@
     function unitsColl(c){
       return Object.assign({},c,{
         onSnapshot:function(cb,err){var sub={cb:cb,last:null};subs.push(sub);
-          var un=c.onSnapshot(function(s){sub.last=s;cb(snapOf(s))},err);
+          var un=c.onSnapshot(function(s){sub.last=s;cb(snapOf(s));heal()},err);
           return function(){var i=subs.indexOf(sub);if(i>=0)subs.splice(i,1);if(typeof un==='function')un()}},
         doc:function(id){var r=c.doc(id);return Object.assign({},r,{
           set:function(d){return r.set(clean(id,d,raw[id]))},
           update:function(f){return r.update(clean(id,f,raw[id]))}})}
       });
     }
-    subscribe(function(map){MAP=map||{};ok=true;subs.forEach(function(s){if(s.last)try{s.cb(snapOf(s.last))}catch(e){}})});
+    MAP=lastMap();
+    subscribe(function(map){MAP=map||{};ok=true;try{localStorage.setItem(LSK,JSON.stringify(MAP))}catch(e){}redo();heal()});
     return Object.assign({},db,{
       collection:function(n){var c=db.collection(n);return n==='units'?unitsColl(c):c},
       doc:function(p){var r=db.doc(p),a=String(p).split('/');if(a[0]!=='units')return r;var id=a[1];
         return Object.assign({},r,{set:function(d){return r.set(clean(id,d,raw[id]))},update:function(f){return r.update(clean(id,f,raw[id]))}})}
     });
   }
-  // live source: the fleet app's Firebase project, read-only, no sign-in. If it cannot be reached, nothing is laid over.
+  // live source: the fleet app's Firebase project. Reading the status needs no sign-in; changing a truck does.
   var FLEET_CFG={apiKey:"AIzaSyAKiUbBMinxWNXFcYXVD1vxURPAzs-oWNw",authDomain:"burnac-fleet.firebaseapp.com",projectId:"burnac-fleet",storageBucket:"burnac-fleet.firebasestorage.app",messagingSenderId:"110113706857",appId:"1:110113706857:web:97f6ba16c21ab4c91223f8"};
-  function source(cb){try{var app=firebase.initializeApp(FLEET_CFG,'fleet');app.firestore().doc('public/status').onSnapshot(function(s){cb(s.exists?((s.data()||{}).units||{}):{})},function(){cb({})})}catch(e){}}
-  window.NRVFleet={wrap:wrap,overlay:overlay,source:source,setMap:function(m){MAP=m||{}},status:function(){return ok}};
+  function source(cb){try{fapp=firebase.initializeApp(FLEET_CFG,'fleet');fapp.firestore().doc('public/status').onSnapshot(function(s){cb(s.exists?((s.data()||{}).units||{}):{})},function(){})}catch(e){}}
+
+  /* ---------- from the schedule to the Fleet app ---------- */
+  var TEAM='team@burnac-fleet.app';
+  function h(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function say(t){try{toast(t)}catch(e){}}
+  // a small question box; act returns a promise: resolved = close, rejected = show why and stay open
+  function ask(body,okText,act){return new Promise(function(done){
+    var d=document.createElement('dialog');d.className='fltd';
+    d.innerHTML='<form>'+body+'<p class="bad" aria-live="polite"></p><div class="row"><button type="button" class="btn">Cancel</button><button type="submit" class="btn p">'+h(okText)+'</button></div></form>';
+    document.body.appendChild(d);var res=false,b=d.querySelectorAll('button');
+    b[0].onclick=function(){d.close()};d.addEventListener('close',function(e){e.stopPropagation();d.remove();done(res)});
+    d.querySelector('form').addEventListener('submit',function(e){e.preventDefault();e.stopPropagation();b[1].disabled=true;
+      Promise.resolve(act?act(d):0).then(function(){res=true;d.close()},function(m){b[1].disabled=false;d.querySelector('.bad').textContent=m})});
+    d.showModal()})}
+  function user(){return new Promise(function(r){var un=fapp.auth().onAuthStateChanged(function(u){setTimeout(function(){un()},0);r(u)},function(){r(null)})})}
+  function signIn(){return user().then(function(u){if(u)return true;
+    return ask('<h2>Fleet password</h2><p>This also changes the truck in the Fleet app. Enter the fleet team password once on this device.</p><input type="password" autocomplete="current-password" aria-label="Fleet team password" required>','Continue',function(d){
+      return fapp.auth().signInWithEmailAndPassword(TEAM,d.querySelector('input').value).catch(function(e){var c=(e&&e.code)||'';
+        throw /credential|password/.test(c)?'Wrong password.':/too-many/.test(c)?'Too many tries. Wait a few minutes and try again.':/network/.test(c)?'No internet connection.':'Could not sign in ('+c+').'})})})}
+  function openIss(u){if(Array.isArray(u.issueList))return u.issueList.filter(function(i){return i&&i.status!=='Completed'});return u.issues?[{text:String(u.issues),start:''}]:[]}
+  // on = in service. Gives 'own' when the Fleet app has no part in it (the schedule saves its own setting), 'done' or 'no'.
+  function setService(id,on){
+    var st=MAP[String(id)],out=!!(st&&st.s==='oos'),v=WR&&WR.raw[id],k=v?keyOf(id,v):String(id);
+    if(!fapp||!WR||(on&&!out))return Promise.resolve('own');
+    if(!on&&out)return Promise.resolve('done');
+    var fs=fapp.firestore(),ref=fs.doc('units/'+k),pub=fs.doc('public/status');
+    function run(again){return signIn().then(function(yes){if(!yes)return 'no';
+      return ref.get({source:'server'}).then(function(s){var u=s.exists&&s.data();
+        if(!u||!/tractor|straight/i.test(u.type||''))return 'own';
+        var iss=openIss(u).map(function(i){return i.text}).filter(Boolean);
+        var go=on&&iss.length&&!PREV[k]?ask('<h2>Put '+h(k)+' back in service?</h2><p>The Fleet app still has '+(iss.length===1?'an open issue':iss.length+' open issues')+' on it:</p><ul>'+iss.map(function(t){return '<li>'+h(t)+'</li>'}).join('')+'</ul><p>The truck can be used again and shows as Minor. The issues stay open in the Fleet app until they are marked Fixed.</p>','Put back in service'):Promise.resolve(true);
+        return go.then(function(y){if(!y)return 'no';var ent=null,prev='';
+          return fs.runTransaction(function(t){return Promise.all([t.get(ref),t.get(pub)]).then(function(a){
+            var u=a[0].data(),L=openIss(u),m=Object.assign({},(a[1].exists&&a[1].data().units)||{});prev=u.flag||'N/A';
+            var flag=on?(PREV[k]&&PREV[k]!=='Flagged - Out of Service'?PREV[k]:L.length?'Flagged - Minor':'N/A'):'Flagged - Out of Service';
+            if(flag==='Flagged - Minor'&&!L.length)flag='N/A';
+            ent=!on||(flag==='Flagged - Minor')?{s:on?'minor':'oos',r:L.map(function(i){return i.text}).filter(Boolean).join('; '),since:L.map(function(i){return i.start}).filter(Boolean).sort()[0]||''}:null;
+            if(ent)m[k]=ent;else delete m[k];var now=new Date().toISOString();
+            t.update(ref,{flag:flag,updatedAt:now,updatedByName:(window.NRVFleet.who||'Schedule')+' (schedule)'});
+            t.set(pub,{units:m,updatedAt:now})})
+          }).then(function(){if(on)delete PREV[k];else PREV[k]=prev;return WR.own(id).catch(function(){})}).then(function(){WR.put(k,ent);return 'done'})})})
+    }).catch(function(e){var c=String((e&&e.code)||'');
+      if(!again&&/permission|unauth|token|user-/.test(c))return fapp.auth().signOut().then(function(){return run(true)});
+      say('Not changed: the Fleet app could not be updated ('+(c||'no connection')+'). Try again.');return 'no'})}
+    return run(false)}
+  window.NRVFleet={wrap:wrap,overlay:overlay,source:source,setMap:function(m){MAP=m||{}},status:function(){return ok},setService:setService,canWrite:false,who:''};
 })();
 // Auto update: when a new version of this page is put live, an open copy reloads itself,
 // so an old copy left open on a computer or phone never misses the Fleet link.
@@ -225,6 +282,7 @@
       wrapRestore();
       bar();
       mountAcc();
+      if(window.NRVFleet){window.NRVFleet.canWrite=role!=='viewer';window.NRVFleet.who=me.displayName||myEmail.split('@')[0]}
       resolveDb(window.NRVFleet?window.NRVFleet.wrap(db,window.NRVFleet.source):db);
     }).catch(function(err){
       var c=(err&&err.code)||'';
