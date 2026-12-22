@@ -30,5 +30,9 @@ html = html.replace(PLAN_TAG, () => '<script>\n' + planner + '\n</script>');
 const i = html.indexOf('<head>');
 if (i < 0) { console.error('No <head> in source'); process.exit(1); }
 html = html.slice(0, i) + inject + html.slice(i + 6);
+// An id for this build, in the page and in version.txt: open copies reload when the two differ (Auto update, firebase-shell.js)
+const id = require('crypto').createHash('sha256').update(html).digest('hex').slice(0, 12);
+html = html.replace('<head>\n', () => `<head>\n<meta name="build" content="${id}">\n`);
+fs.writeFileSync(path.join(root, 'version.txt'), id + '\n');
 fs.writeFileSync(path.join(root, 'index.html'), html);
 console.log('index.html', html.length, 'chars');

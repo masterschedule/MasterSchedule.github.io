@@ -112,16 +112,23 @@
 // so an old copy left open on a computer or phone never misses the Fleet link.
 // It checks every 2 minutes and when the tab is shown again, and reloads only when nothing is being typed
 // and no form is open, so no unsaved work is lost.
+// tools/build.js gives every build an id, kept in this page (meta "build") and in version.txt. Only a different id
+// counts as a new version. Never compare file dates or etags: GitHub's servers give different ones for the same file,
+// which made open pages reload again and again (Dec 22 2026).
 (function(){
-  var seen=null,newer=false,busy=false;
+  var KEY='nrv_au',WAIT=15*60000,m=document.querySelector('meta[name="build"]'),own=m&&m.content,newer='',busy=false;
+  if(!own)return;
   function idle(){var a=document.activeElement,t=a&&a.tagName;
-    return !document.querySelector('dialog[open]')&&!(t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||(a&&a.isContentEditable))}
-  function stamp(r){return r.headers.get('last-modified')||r.headers.get('etag')}
-  function check(){if(busy||newer)return;busy=true;
-    fetch(location.pathname+'?au='+Date.now(),{method:'HEAD',cache:'no-store'}).then(function(r){
-      var s=r.ok&&stamp(r);if(!s)return;if(seen===null)seen=s;else if(s!==seen)newer=true;
+    return !document.querySelector('dialog[open],.dragging')&&!(t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||(a&&a.isContentEditable))}
+  function check(){if(busy)return;busy=true;
+    fetch(location.pathname+'version.txt?au='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
+      t=t.trim();if(/^[0-9a-f]{12}$/.test(t))newer=t===own?'':t;
     }).catch(function(){}).then(function(){busy=false;tryReload()})}
-  function tryReload(){if(newer&&idle())location.reload()}
+  // one reload for each new version. If the server still hands out the old page, wait 15 minutes before trying again.
+  function tryReload(){if(!newer||!idle())return;
+    try{var l=JSON.parse(sessionStorage.getItem(KEY)||'{}');if(l.v===newer&&Date.now()-l.t<WAIT)return;
+      sessionStorage.setItem(KEY,JSON.stringify({v:newer,t:Date.now()}))}catch(e){return}
+    location.reload()}
   check();setInterval(check,120000);setInterval(tryReload,5000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden)check()});
 })();

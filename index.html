@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta name="build" content="daf9de7f6691">
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
@@ -119,16 +120,23 @@
 // so an old copy left open on a computer or phone never misses the Fleet link.
 // It checks every 2 minutes and when the tab is shown again, and reloads only when nothing is being typed
 // and no form is open, so no unsaved work is lost.
+// tools/build.js gives every build an id, kept in this page (meta "build") and in version.txt. Only a different id
+// counts as a new version. Never compare file dates or etags: GitHub's servers give different ones for the same file,
+// which made open pages reload again and again (Dec 22 2026).
 (function(){
-  var seen=null,newer=false,busy=false;
+  var KEY='nrv_au',WAIT=15*60000,m=document.querySelector('meta[name="build"]'),own=m&&m.content,newer='',busy=false;
+  if(!own)return;
   function idle(){var a=document.activeElement,t=a&&a.tagName;
-    return !document.querySelector('dialog[open]')&&!(t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||(a&&a.isContentEditable))}
-  function stamp(r){return r.headers.get('last-modified')||r.headers.get('etag')}
-  function check(){if(busy||newer)return;busy=true;
-    fetch(location.pathname+'?au='+Date.now(),{method:'HEAD',cache:'no-store'}).then(function(r){
-      var s=r.ok&&stamp(r);if(!s)return;if(seen===null)seen=s;else if(s!==seen)newer=true;
+    return !document.querySelector('dialog[open],.dragging')&&!(t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||(a&&a.isContentEditable))}
+  function check(){if(busy)return;busy=true;
+    fetch(location.pathname+'version.txt?au='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){
+      t=t.trim();if(/^[0-9a-f]{12}$/.test(t))newer=t===own?'':t;
     }).catch(function(){}).then(function(){busy=false;tryReload()})}
-  function tryReload(){if(newer&&idle())location.reload()}
+  // one reload for each new version. If the server still hands out the old page, wait 15 minutes before trying again.
+  function tryReload(){if(!newer||!idle())return;
+    try{var l=JSON.parse(sessionStorage.getItem(KEY)||'{}');if(l.v===newer&&Date.now()-l.t<WAIT)return;
+      sessionStorage.setItem(KEY,JSON.stringify({v:newer,t:Date.now()}))}catch(e){return}
+    location.reload()}
   check();setInterval(check,120000);setInterval(tryReload,5000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden)check()});
 })();
@@ -2703,7 +2711,68 @@ let tt=0,UW=0;function toast(t){const e=$('toast');e.textContent=t;const left=UW
   if(left>0&&S.undo.length){const b=document.createElement('button');b.type='button';b.className='tundo';b.textContent='Undo';
     b.onclick=()=>{UW=0;e.classList.remove('on','act');undo()};e.append(b);e.classList.add('act')}else e.classList.remove('act');
   e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>{UW=0;e.classList.remove('on','act')},left>0?left:2600)}
-function render(){if(rq)return;rq=setTimeout(()=>{rq=0;draw()},0)}
+// A change made anywhere redraws every open page. The redraw waits while a dropdown is open or something is being
+// dragged, and setHtml below then changes only what is different (user asked, Dec 22 2026: the page looked like it was
+// refreshing all the time).
+let rHold=0;
+function render(){if(rq)return;rq=setTimeout(rGo,0)}
+function rGo(){
+  if(uiBusy()){rHold=rHold||Date.now();if(Date.now()-rHold<60000){rq=setTimeout(rGo,150);return}}
+  rHold=0;rq=0;draw();
+}
+let openSel=null;// browsers without :open: the dropdown last pressed, until it is picked from or left
+const HAS_OPEN=(()=>{try{return CSS.supports('selector(select:open)')}catch(e){return false}})();
+if(!HAS_OPEN){
+  document.addEventListener('mousedown',e=>{const x=e.target.closest&&e.target.closest('select');openSel=x&&x!==openSel?x:null},true);
+  for(const ev of ['change','focusout'])document.addEventListener(ev,()=>{openSel=null},true);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='Enter'||e.key==='Tab')openSel=null},true);
+}
+const VSEL=['view','week','cal','roster','units','settings'].map(v=>'#v-'+v);
+function uiBusy(){
+  if(document.querySelector(VSEL.map(v=>v+' .dragging').join()+',#calg.seling'))return true;
+  if(HAS_OPEN)return !!document.querySelector(VSEL.map(v=>v+' select:open').join());
+  return !!(openSel&&openSel.isConnected&&openSel.closest(VSEL.join()));
+}
+/* ---------- change only what is different ----------
+   setHtml(el, html) leaves el exactly as el.innerHTML = html would, but keeps every element that is still the same, so
+   nothing flickers and the focus, an open menu and the sideways scroll stay. Rows and cards are matched by data-k. */
+const KEEPC=/^(a-in|a-chg|v-in|v-l|v-r|flash)$/;// animations still running
+const mKey=n=>n.nodeType===1?n.getAttribute('data-k')||'':'';
+const mSame=(a,b)=>a.nodeType===b.nodeType&&a.nodeName===b.nodeName&&mKey(a)===mKey(b);
+function setHtml(el,html){
+  if(!el.firstChild){el.innerHTML=html;return}
+  const t=document.createElement('template');t.innerHTML=html;morphKids(el,t.content);
+}
+function morphKids(from,to){
+  const want=new Set(),old=new Map();
+  for(const n of to.childNodes){const k=mKey(n);if(k)want.add(k)}
+  for(const n of [...from.childNodes]){const k=mKey(n);if(!k)continue;if(want.has(k)&&!old.has(k))old.set(k,n);else n.remove()}
+  let at=from.firstChild;
+  for(const n of [...to.childNodes]){
+    const k=mKey(n);let m=null;
+    if(k){const o=old.get(k);if(o&&mSame(o,n)){m=o;old.delete(k)}}
+    else{let c=at;while(c&&mKey(c))c=c.nextSibling;if(c&&mSame(c,n))m=c}
+    if(m){if(m===at)at=at.nextSibling;else from.insertBefore(m,at);morphEl(m,n)}
+    else from.insertBefore(document.importNode(n,true),at);
+  }
+  while(at){const x=at.nextSibling;at.remove();at=x}
+}
+function morphEl(a,b){
+  if(a.nodeType!==1){if(a.nodeValue!==b.nodeValue)a.nodeValue=b.nodeValue;return}
+  const tag=a.nodeName,wasV=a.getAttribute('value'),wasT=tag==='TEXTAREA'?a.defaultValue:'';
+  for(const {name} of [...a.attributes])if(name!=='class'&&!b.hasAttribute(name))a.removeAttribute(name);
+  for(const {name,value} of [...b.attributes])if(name!=='class'&&a.getAttribute(name)!==value)a.setAttribute(name,value);
+  const keep=[...a.classList].filter(c=>KEEPC.test(c)),cls=((b.getAttribute('class')||'')+(keep.length?' '+keep.join(' '):'')).trim();
+  if((a.getAttribute('class')||'')!==cls){if(cls)a.setAttribute('class',cls);else a.removeAttribute('class')}
+  if(tag==='TEXTAREA'){if(a.defaultValue!==b.defaultValue)a.defaultValue=b.defaultValue;
+    if(!(a===document.activeElement&&wasT===b.defaultValue)&&a.value!==b.value)a.value=b.value;return}
+  morphKids(a,b);
+  // what was typed, ticked or picked goes back to what the schedule says; a box being typed in is left alone
+  if(tag==='INPUT'){
+    if(a.checked!==b.checked)a.checked=b.checked;
+    if(!(a===document.activeElement&&wasV===b.getAttribute('value'))&&a.value!==b.value)a.value=b.value;
+  }else if(tag==='SELECT'&&a.selectedIndex!==b.selectedIndex)a.selectedIndex=b.selectedIndex;
+}
 PHQ.addEventListener('change',render);// redraw when the screen crosses phone size (turning a phone, resizing a window)
 const wkIdx=(w)=>Math.round((parse(w||S.week)-parse((S.cfg&&S.cfg.anchor)||ANCHOR))/6048e5);
 // days a week: W1 weeks (the week of Dec 13, 2026 and every second week after) and W2 weeks (the weeks between)
@@ -3120,7 +3189,7 @@ function renderWeek(){
     .concat(GRPS.map(g=>[g.full,d=>`${P.gc[d][g.k]}/${P.need[g.k][d]}`,d=>CLS2.some(c=>P.gcc[d][g.k][c]<P.seats[g.k][c][d])]));
   h+=foot.map(([l,f,lo])=>`<tr><th class="nm" scope="row">${l}</th>${DAYS.map((_,d)=>`<td class="${lo&&lo(d)?'lo':''}">${f(d)}</td>`).join('')}</tr>`).join('');
   h+='</tfoot></table></div>';
-  $('grid').innerHTML=h;
+  setHtml($('grid'),h);
   // today onward, urgent first (user asked, Dec 22 2026). Things to check, groups with more drivers than needed and days
   // already past are folded away below, each on its own line. Lists stay open or closed across redraws.
   const now=[],chk=[],more=[],old=[];
@@ -3130,8 +3199,8 @@ function renderWeek(){
     return `<li><button type="button" ${go}><span class="iv ${i.lv}"></span><b>${i.d>=0?DAYS[i.d]:'Week'}</b><span>${esc(i.txt)}${i.cv?' · <u>Find cover</u>':''}</span></button></li>`};
   const fold=(k,t,L)=>L.length?`<details class="isf" data-f="${k}"${isOpen(k)}><summary>${t} <i>${L.length}</i></summary><ul>${L.map(line).join('')}</ul></details>`:'';
   const past=ymd(addD(parse(S.week),6))<ymd(new Date());
-  $('iss').innerHTML=P.issues.length?`<div class="issues${now.length?'':' clear'}">${now.length?`<details data-f="now"${isOpen('now')}><summary>${now.length} to fix${past||todayIdx()<0?'':' from today on'}</summary><ul>${now.map(line).join('')}</ul></details>`:`<p class="isn">${past?'This week is over':'Nothing urgent'}</p>`}<div class="isr">${fold('chk','To check',chk)}${fold('more','More drivers than needed, and notes',more)}${fold('old','Days already past',old)}</div></div>`
-    :'<div class="issues clear"><p class="isn">Nothing to fix this week</p></div>';
+  setHtml($('iss'),P.issues.length?`<div class="issues${now.length?'':' clear'}">${now.length?`<details data-f="now"${isOpen('now')}><summary>${now.length} to fix${past||todayIdx()<0?'':' from today on'}</summary><ul>${now.map(line).join('')}</ul></details>`:`<p class="isn">${past?'This week is over':'Nothing urgent'}</p>`}<div class="isr">${fold('chk','To check',chk)}${fold('more','More drivers than needed, and notes',more)}${fold('old','Days already past',old)}</div></div>`
+    :'<div class="issues clear"><p class="isn">Nothing to fix this week</p></div>');
 }
 
 $('iss').addEventListener('click',e=>{const t=e.target.closest('[data-god]');if(!t||Number(t.dataset.god)<0)return;S.day=Number(t.dataset.god);keepUi();location.hash='view'});
@@ -3147,7 +3216,7 @@ function wkRemind(){
   if(!L.length||hid===key){e.hidden=true;e.innerHTML='';return}
   const days=Math.round((parse(L[0])-parse(ymd(new Date())))/864e5),when=days>1?`starts in ${days} days`:days===1?'starts tomorrow':days===0?'starts today':'has already started';
   e.hidden=false;
-  e.innerHTML=`<span><b>${esc(wkShort(L[0]))} is not created yet.</b> It ${when} and still changes whenever the Roster does.${L.length>1?` Also not created: ${L.slice(1).map(w=>esc(wkShort(w))).join(', ')}.`:''}</span><span class="wra">${S.week===L[0]?'':`<button type="button" class="btn sm" data-rgo="${L[0]}" title="Shows the draft of this week">Look at it</button>`}${canEdit()?`<button type="button" class="btn sm p" data-rmk="${L[0]}" title="Opens Create schedule for this week. Nothing is saved until you press Create there">Create it</button>`:''}<button type="button" class="btn sm" data-rhide="${esc(key)}" title="Hides this until tomorrow, on this computer">Hide for today</button></span>`;
+  setHtml(e,`<span><b>${esc(wkShort(L[0]))} is not created yet.</b> It ${when} and still changes whenever the Roster does.${L.length>1?` Also not created: ${L.slice(1).map(w=>esc(wkShort(w))).join(', ')}.`:''}</span><span class="wra">${S.week===L[0]?'':`<button type="button" class="btn sm" data-rgo="${L[0]}" title="Shows the draft of this week">Look at it</button>`}${canEdit()?`<button type="button" class="btn sm p" data-rmk="${L[0]}" title="Opens Create schedule for this week. Nothing is saved until you press Create there">Create it</button>`:''}<button type="button" class="btn sm" data-rhide="${esc(key)}" title="Hides this until tomorrow, on this computer">Hide for today</button></span>`);
 }
 $('wkrem').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
   if(t.dataset.rgo)return setWeek(t.dataset.rgo);if(t.dataset.rmk)return openCreate(t.dataset.rmk);
@@ -3177,7 +3246,7 @@ function lastWeek(){
 function renderDay(){
   const P=S.P,d=S.day,LW=lwDays();
   const lwTag=r=>has(LW[r.p.id])?`<span class="lw" title="${esc(`${r.p.name} worked ${LW[r.p.id]} day${LW[r.p.id]===1?'':'s'} last week`)}">LW ${LW[r.p.id]}</span>`:'';
-  $('dchips').innerHTML=DAYS.map((n,i)=>`<button type="button" data-day="${i}" aria-pressed="${i===d}" title="${P.cov[i].iss?P.cov[i].iss+' to fix':'Nothing to fix'}">${n}<small>${dlab(i)}</small><i class="ddot ${P.cov[i].iss?pastDay(i)?'was':'bad':'ok'}" aria-label="${P.cov[i].iss?P.cov[i].iss+' to fix':'nothing to fix'}">${P.cov[i].iss||''}</i></button>`).join('');
+  setHtml($('dchips'),DAYS.map((n,i)=>`<button type="button" data-day="${i}" aria-pressed="${i===d}" title="${P.cov[i].iss?P.cov[i].iss+' to fix':'Nothing to fix'}">${n}<small>${dlab(i)}</small><i class="ddot ${P.cov[i].iss?pastDay(i)?'was':'bad':'ok'}" aria-label="${P.cov[i].iss?P.cov[i].iss+' to fix':'nothing to fix'}">${P.cov[i].iss||''}</i></button>`).join(''));
   if(!P.all.length){$('board').innerHTML=`<div class="empty"><p>${S.ready.p||S.local?'No one on the roster yet.':'Loading the schedule…'}</p></div>`;return}
   const {cols,disp,away}=dayData(d),x=P.cov[d],Wn=P.win;
   let h=`<div class="dtitle"><div><h2>${DAYF[d]}, ${dlab(d)}${P.hol[d]?` <button type="button" class="hol" data-holo="${dsOf(d)}" title="Open this holiday">${esc(holTxt(P.hol[d]))}</button>`:''}</h2><div class="hint">${x.AM+x.PM+x.NT} driving · ${x.T.size} tractors · ${x.S.size} straight trucks${x.iss?` · <details class="fixd" id="fixd" ${S.fixOpen?'open':''}><summary>${x.iss} to fix</summary><ul>${x.fix.map(i=>`<li>${i.cv?`<button type="button" data-cv="${esc(i.pid)}" data-d="${d}" title="Shows who can take this shift">${esc(i.txt)} · <u>Find cover</u></button>`:i.pid?`<button type="button" data-p="${esc(i.pid)}" data-d="${d}" title="Open this driver">${esc(i.txt)}</button>`:`<span>${esc(i.txt)}</span>`}</li>`).join('')}</ul></details>`:''}</div></div></div>`;
@@ -3217,7 +3286,7 @@ function renderDay(){
    +`<div class="V"><b>Vacation (${away.V.length})</b>${away.V.map(({r,c})=>esc(r.p.name)+cvTxt(r,c)).join('<br>')||'None'}</div>`
    +`<div><b>Off (${away.O.length})</b>${away.O.map(({r,c})=>esc(r.p.name)+(c.st==='R'&&(c.cal||c.o)?' – requested off':'')).join('<br>')||'None'}</div></div>`;
   h+=renderAgencies(d);
-  $('board').innerHTML=h;
+  setHtml($('board'),h);
 }
 function dayText(d){
   const P=S.P,{cols,disp,away}=dayData(d);
@@ -3769,7 +3838,7 @@ function renderRoster(){
    +'</tbody></table></div>';
   if(gone.length)h+=`<div class="rh gone"><h2>Removed · ${gone.length}</h2></div><div class="scroll"><table class="list stack"><thead><tr><th>Name</th><th>Role</th><th></th></tr></thead><tbody>`
    +gone.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.kind==='dispatcher'?'Dispatcher':'Driver'}</td><td><button class="btn sm" type="button" data-restore="${esc(p.id)}">Restore</button> <button class="btn sm" type="button" data-edit="${esc(p.id)}">Edit</button></td></tr>`).join('')+'</tbody></table></div>';
-  $('v-roster').innerHTML=h;
+  setHtml($('v-roster'),h);
 }
 function renderUnits(){
   const P=S.P;
@@ -3796,7 +3865,7 @@ function renderUnits(){
   }
   h+='</tbody></table></div>';
   if(!all.length)h=`<div class="empty"><h2>No units yet</h2><p>Add tractors and straight trucks with their parking depot.</p><button class="btn p" data-addunit="1" type="button">Add unit</button></div>`;
-  $('v-units').innerHTML=h;
+  setHtml($('v-units'),h);
 }
 
 /* ---------- dialogs ---------- */
@@ -4241,7 +4310,7 @@ function renderCal(){
     h+=`</div>`;
   }
   h+=`</div>`;
-  host.innerHTML=h;
+  setHtml(host,h);
 }
 /* ---------- holidays (user asked, Dec 22 2026) ----------
    config.hol = [{date, name, type closed|short, seats, desks, runs}]; src/planner.js (holWk, holSeats) plans around them.
@@ -4801,7 +4870,7 @@ function renderSettings(){
     <div class="dset"><label class="inl">Time off between shifts, at least ${hsel('rest',hl.rest,[0,8,9,10,11,12],'Least time off between shifts')}</label><label class="inl">Find cover: hours in any 7 days, at most ${hsel('max',hl.max,[0,48,60,70,72,84],'Most hours in 7 days')}</label></div>`;
   h+=`<p class="sreset"><button class="btn" type="button" id="sreset" title="Puts drivers needed, start windows, special runs, dispatch desks, truck size rules and switched-off standing rules back to how they started. Your own planner rules stay.">Reset these settings to defaults</button></p>`;
   h+=renderPlanner();
-  $('v-settings').innerHTML=h;
+  setHtml($('v-settings'),h);
 }
 $('v-settings').addEventListener('focusout',()=>{if(S.dirty)setTimeout(render,0)});
 // the words box: show what the planner understood while typing; Enter adds, Shift+Enter starts a new line
