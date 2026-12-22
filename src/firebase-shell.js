@@ -166,7 +166,11 @@
     var bk=col==='config'&&/^bkd?_/.test(id);
     if(bk){if(op==='set'&&id.indexOf('bk_')===0)b.set(fs.collection('log').doc(),logEntry('backup','auto','save',null,{why:data.why||'',counts:data.counts||null}));
       return b.commit().then(function(){delete cache[key]},fixErr)}
-    if(!bulk)b.set(fs.collection('log').doc(),logEntry(col,id,op==='delete'?'delete':(before?'change':'add'),before,after));
+    // locked days: History only needs the date, not the copy of the day
+    var lk=col==='config'&&id.indexOf('lock_')===0;
+    if(col==='config'&&id.indexOf('tu_')===0){}// the planner's truck picks of a week: no History line
+    else if(lk)b.set(fs.collection('log').doc(),logEntry('lock',id.slice(5),op,null,null));
+    else if(!bulk)b.set(fs.collection('log').doc(),logEntry(col,id,op==='delete'?'delete':(before?'change':'add'),before,after));
     return b.commit().then(function(){if(op==='delete')delete cache[key];else cache[key]=after},fixErr);
   }
   var remember=function(col,s){s.docChanges().forEach(function(c){var k=col+'/'+c.doc.id;if(c.type==='removed')delete cache[k];else cache[k]=c.doc.data()});return s};
@@ -341,7 +345,7 @@
     if(Array.isArray(v))return v.join(' / ');if(typeof v==='boolean')return v?'yes':'no';if(typeof v==='object')return '…';return String(v)}
   function stab(v){return JSON.stringify(v,function(_,o){return o&&typeof o==='object'&&!Array.isArray(o)?Object.keys(o).sort().reduce(function(r,q){r[q]=o[q];return r},{}):o})}
   function same(x,y){return stab(x)===stab(y)}
-  function diff(a,b,keysOnly){a=a||{};b=b||{};var ks={};Object.keys(a).concat(Object.keys(b)).forEach(function(k){if(k.charAt(0)!=='_'&&k!=='id')ks[k]=1});
+  function diff(a,b,keysOnly){a=a||{};b=b||{};var ks={};Object.keys(a).concat(Object.keys(b)).forEach(function(k){if(k.charAt(0)!=='_'&&k!=='id'&&k!=='set0')ks[k]=1});
     // compare values with their fields in a fixed order: Firestore can hand back the same Settings in another order
     return Object.keys(ks).filter(function(k){return !same(a[k],b[k])&&!(k==='active'&&(a[k]===false)===(b[k]===false))}).map(function(k){return keysOnly?(LBL[k]||k):(LBL[k]||k)+' '+val(k,a[k])+' → '+val(k,b[k])})}
   function cell(o){if(!o)return 'back to the plan';var s=o.st;
@@ -380,6 +384,7 @@
       return 'Calendar: '+nm+', '+(e.op==='delete'?'removed '+sp(b):e.op==='add'?sp(a):sp(b)+' → '+sp(a))+(a&&a.note?' ('+a.note+')':'')}
     if(e.col==='config'){var fr=ruleDiff(b,a),hd=holDiff(b,a),d3=diff(b,a,true).filter(function(k){return !(fr&&k===LBL.frules)&&!(hd&&k===LBL.hol)}),out3=(fr||[]).concat(hd||[]);
       if(d3.length||!out3.length)out3=out3.concat('Settings: '+(d3.length?d3.join(', ')+' changed':'saved'));return out3.join('; ')}
+    if(e.col==='lock')return (e.op==='delete'?'Unlocked ':'Locked ')+new Date(id+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric',year:'numeric'});
     if(e.col==='access'){var out=[],RL={admins:'admin',editors:'can edit',viewers:'view only'},rl=function(o,v){var r='';['admins','editors','viewers'].forEach(function(k){if(((o&&o[k])||[]).indexOf(v)>=0)r=r||RL[k]});return r};
       var all={};['admins','editors','viewers'].forEach(function(k){((b&&b[k])||[]).concat((a&&a[k])||[]).forEach(function(v){all[v]=1})});
       Object.keys(all).forEach(function(v){var x=rl(b,v),y=rl(a,v);if(x===y)return;out.push(!x?'gave '+v+' access ('+y+')':!y?'removed '+v:'changed '+v+' from '+x+' to '+y)});
