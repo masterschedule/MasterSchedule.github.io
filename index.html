@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="build" content="df215d06e499">
+<meta name="build" content="3f262a322931">
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
@@ -342,16 +342,16 @@
   function hour(t){var f=gv('fmtT');return typeof f==='function'?f(t):String(t)}
   function grp(g){var G=gv('GM');return G&&G[g]?G[g].full:g}
   function dayOf(w,d){var x=new Date(w+'T12:00:00');x.setDate(x.getDate()+Number(d));return x.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}
-  var LBL={name:'name',days:'days per week',alt:'days (week 1 / week 2)',start:'start time',shift:'shift',unit:'truck',unit2:'backup truck',workFor:'main depot',workFor2:'secondary depot',off:'days off',agency:'agency',cls:'licence',dcls:'licence (driving)',active:'active',note:'note',depot:'truck parks at',kind:'role',az:'can drive AZ',type:'type',pallets:'pallets',
+  var LBL={name:'name',days:'days per week',alt:'days (week 1 / week 2)',start:'start time',shift:'shift',unit:'truck',unit2:'backup truck',workFor:'main depot',workFor2:'secondary depot',off:'days off',agency:'agency',cls:'licence',dcls:'licence (driving)',active:'status',note:'note',depot:'truck parks at',kind:'role',az:'can drive AZ',type:'type',pallets:'pallets',
     runs:'special runs',seats:'drivers needed',win:'start time windows',agMail:'agency emails',disp:'dispatch desks',xrules:'added rules',crules:'planner rules',prules:'truck size rules',stdOff:'standing rules switched off',stdEdit:'standing rule wording',agencies:'agency list',frules:'added planner rules',svc:'service dates',hos:'hours and rest limits',hol:'holidays'};
   var DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  function val(k,v){if(v==null||v==='')return '–';if(k==='svc'&&Array.isArray(v))return v.length?v.map(function(x){return x.from+(x.to!==x.from?' to '+x.to:'')+(x.note?' ('+x.note+')':'')}).join(', '):'none';if(k==='off'&&Array.isArray(v))return v.length?v.map(function(i){return DN[i]||i}).join(', '):'none';if(k==='start'&&typeof v==='number')return hour(v);
+  function val(k,v){if(k==='active')return v===false?'inactive':'active';if(v==null||v==='')return '–';if(k==='svc'&&Array.isArray(v))return v.length?v.map(function(x){return x.from+(x.to!==x.from?' to '+x.to:'')+(x.note?' ('+x.note+')':'')}).join(', '):'none';if(k==='off'&&Array.isArray(v))return v.length?v.map(function(i){return DN[i]||i}).join(', '):'none';if(k==='start'&&typeof v==='number')return hour(v);
     if(Array.isArray(v))return v.join(' / ');if(typeof v==='boolean')return v?'yes':'no';if(typeof v==='object')return '…';return String(v)}
   function stab(v){return JSON.stringify(v,function(_,o){return o&&typeof o==='object'&&!Array.isArray(o)?Object.keys(o).sort().reduce(function(r,q){r[q]=o[q];return r},{}):o})}
   function same(x,y){return stab(x)===stab(y)}
   function diff(a,b,keysOnly){a=a||{};b=b||{};var ks={};Object.keys(a).concat(Object.keys(b)).forEach(function(k){if(k.charAt(0)!=='_'&&k!=='id')ks[k]=1});
     // compare values with their fields in a fixed order: Firestore can hand back the same Settings in another order
-    return Object.keys(ks).filter(function(k){return !same(a[k],b[k])}).map(function(k){return keysOnly?(LBL[k]||k):(LBL[k]||k)+' '+val(k,a[k])+' → '+val(k,b[k])})}
+    return Object.keys(ks).filter(function(k){return !same(a[k],b[k])&&!(k==='active'&&(a[k]===false)===(b[k]===false))}).map(function(k){return keysOnly?(LBL[k]||k):(LBL[k]||k)+' '+val(k,a[k])+' → '+val(k,b[k])})}
   function cell(o){if(!o)return 'back to the plan';var s=o.st;
     if(s==='W'){var t=o.role==='dispatch'?'dispatching'+(o.dep?' at '+o.dep:''):'working';if(o.t!=null&&o.t!=='')t+=' from '+hour(o.t);if(o.grp)t+=', '+grp(o.grp);if(o.u)t+=', truck '+o.u;if(o.run)t+=', special run';if(o.note)t+=' ('+o.note+')';return t}
     if(s==='O')return 'off';if(s==='S')return 'sick'+(o.cover?', covered by '+personName(o.cover):'');if(s==='V')return 'on vacation';return s||'changed'}
@@ -3112,7 +3112,7 @@ async function apply(ch){
 }
 async function undo(){
   UW=0;const g=S.undo.pop();updUndo();if(!g)return;
-  for(const x of g){if(x.col==='units'){await patch('units',x.id,x.prev);continue}if(x.col==='config'||x.col==='wk'){await put(x.col,x.id,x.prev);continue}await put('ov',x.week+'_'+x.pid+'_'+x.d,x.prev)}
+  for(const x of g){if(x.col==='units'||x.col==='people'){await patch(x.col,x.id,x.prev);continue}if(x.col==='config'||x.col==='wk'){await put(x.col,x.id,x.prev);continue}await put('ov',x.week+'_'+x.pid+'_'+x.d,x.prev)}
   toast('Undone');
 }
 function updUndo(){}// Undo now lives only in the pop-up after a change
@@ -3825,24 +3825,30 @@ function renderRoster(){
       return `<option value="${esc(u.unit)}" ${cur===String(u.unit)?'selected':''}>${esc(u.unit)} · ${esc(DEPN[u.depot]||u.depot)}${u.active===false?' · out of service':''}${who.length?' · also '+esc(who.join(', ')):''}</option>`}).join('');
     return `<select class="rs" data-id="${esc(r.p.id)}" data-f="${f}" aria-label="${esc((f==='unit2'?'Backup truck for ':'Truck for ')+r.p.name)}">${f==='unit2'?'<option value="">None</option>':`<option value="">Auto${!r.pinned&&r.home?' (#'+esc(r.home)+')':''}</option>`}<optgroup label="Tractors (AZ)">${o('T')}</optgroup><optgroup label="Straight trucks (DZ)">${o('S')}</optgroup>${cur&&!uList.some(u=>String(u.unit)===cur)?`<option value="${esc(cur)}" selected>${esc(cur)} · not on unit list</option>`:''}</select>`;
   };
+  // Active or Inactive (user asked, Dec 2026): inactive people stay on the Roster in their own list, and are left out of
+  // View Schedule, Week At A Glance and the planner (people.active === false)
+  const actS=p=>sel({...p,active:p.active===false?'0':'1'},'active','Status',[['1','Active'],['0','Inactive']]);
+  const goneT=kind=>{const L=gone.filter(p=>(p.kind==='dispatcher')===(kind==='dispatcher'));if(!L.length)return '';
+    return `<div class="rh gone"><h2>Inactive ${kind}s · ${L.length}</h2><p>Not on the schedule, and Create schedule does not use them. Their details are kept. Set the status to Active to use them again.</p></div><div class="scroll"><table class="list stack"><thead><tr><th>Name</th><th>Status</th><th>Agency</th><th>Note</th></tr></thead><tbody>`
+      +L.map(p=>`<tr data-k="g${esc(p.id)}"><td><button class="pn" data-edit="${esc(p.id)}" type="button">${esc(p.name)}</button></td><td class="out">${actS(p)}</td><td>${esc(p.agency||'None')}</td><td>${esc(p.note||'')}</td></tr>`).join('')+'</tbody></table></div>'};
   const made=Object.keys(S.snaps).sort();
   let h='';
   let lastBk="";try{lastBk=localStorage.getItem("nrv-last-backup")||""}catch(e){}
   h+=`<div class="rh drv"><h2>Drivers · ${drv.length}</h2><button class="btn p" data-add="driver">Add driver</button>
-    <p>Dropdowns and day-off boxes save straight away. Click a name to change the name, alternating weeks or note. A truck set here stays with the driver all week; when it is in use by another driver that day, the backup truck is used, then any free truck. Main depot sets the depot or group a driver goes to; Auto lets the counts in Settings decide. Secondary depot is where the driver goes when Main depot is full that day. W1 and W2 are the days worked in alternating weeks (${esc(wkShort())} is a W${wkType()+1} week, outlined). Planned shows the days the next Create will give for ${esc(wkShort())}.</p></div>`;
+    <p>Dropdowns and day-off boxes save straight away. Set Status to Inactive to take a driver off the schedule: they are left out of View Schedule, and Create schedule cannot use them. Click a name to change the name, alternating weeks or note. A truck set here stays with the driver all week; when it is in use by another driver that day, the backup truck is used, then any free truck. Main depot sets the depot or group a driver goes to; Auto lets the counts in Settings decide. Secondary depot is where the driver goes when Main depot is full that day. W1 and W2 are the days worked in alternating weeks (${esc(wkShort())} is a W${wkType()+1} week, outlined). Planned shows the days the next Create will give for ${esc(wkShort())}.</p></div>`;
   const agO=p=>[['','None']].concat(agList().map(a=>[a,a])).concat(p.agency&&!agList().includes(String(p.agency))?[[p.agency,p.agency+' (deleted)']]:[]);
   const agS=p=>sel(p,'agency','Agency',agO(p));
   h+=`<div class="agm"><b>Agencies</b>${agList().map(a=>{const n=S.people.filter(p=>p.active!==false&&String(p.agency||'')===a).length;return `<span class="chip" style="--agh:${agHue(a)}">${esc(a)} <small>${n}</small><button type="button" data-agdel="${esc(a)}" title="${esc('Delete agency '+a)}" aria-label="${esc('Delete agency '+a)}">×</button></span>`}).join('')}<span class="agn"><input id="agnew" maxlength="30" placeholder="New agency" aria-label="New agency name"><button type="button" class="btn sm" id="agadd">+ Add agency</button></span></div>`;
-  h+=`<div class="scroll"><table class="list stack tc-drv"><thead><tr><th><span class="nmh">Name ${sortSel}</span></th><th>Agency</th><th>Class</th><th>Shift</th><th>Days a week</th><th>Days off</th><th>Truck #</th><th>Backup truck</th><th>Always starts at</th><th>Main depot</th><th>Secondary depot</th><th>Start (12 h shift)</th><th>Planned ${esc(wkShort())}</th></tr></thead><tbody>`
-   +drv.map(r=>`<tr data-k="r${esc(r.p.id)}" data-sh="${esc(r.p.shift||'AM')}"><td><button class="pn" data-edit="${esc(r.p.id)}" type="button">${esc(r.p.name)}</button>${r.p.note?`<br><span class="hint">${esc(r.p.note)}</span>`:''}</td><td>${agS(r.p)}</td><td>${sel(r.p,'cls','Class',[['AZ','AZ'],['DZ','DZ'],['BOTH','AZ/DZ']])}</td><td>${sel(r.p,'shift','Shift',SH.map(k=>[k,SHN[k]]))}</td><td>${dys(r)}</td><td>${offs(r.p)}</td><td>${unitSel(r)}</td><td>${unitSel(r,'unit2')}</td><td>${sel(r.p,'depot','Always starts at',depO('Any'))}</td><td>${sel(r.p,'workFor','Main depot',WF_OPTS)}</td><td>${sel(r.p,'workFor2','Secondary depot',WF2_OPTS)}</td><td>${sel(r.p,'start','Start time',hrsO(r))}</td><td>${wk7(r)}</td></tr>`).join('')
+  h+=`<div class="scroll"><table class="list stack tc-drv"><thead><tr><th><span class="nmh">Name ${sortSel}</span></th><th>Status</th><th>Agency</th><th>Class</th><th>Shift</th><th>Days a week</th><th>Days off</th><th>Truck #</th><th>Backup truck</th><th>Always starts at</th><th>Main depot</th><th>Secondary depot</th><th>Start (12 h shift)</th><th>Planned ${esc(wkShort())}</th></tr></thead><tbody>`
+   +drv.map(r=>`<tr data-k="r${esc(r.p.id)}" data-sh="${esc(r.p.shift||'AM')}"><td><button class="pn" data-edit="${esc(r.p.id)}" type="button">${esc(r.p.name)}</button>${r.p.note?`<br><span class="hint">${esc(r.p.note)}</span>`:''}</td><td>${actS(r.p)}</td><td>${agS(r.p)}</td><td>${sel(r.p,'cls','Class',[['AZ','AZ'],['DZ','DZ'],['BOTH','AZ/DZ']])}</td><td>${sel(r.p,'shift','Shift',SH.map(k=>[k,SHN[k]]))}</td><td>${dys(r)}</td><td>${offs(r.p)}</td><td>${unitSel(r)}</td><td>${unitSel(r,'unit2')}</td><td>${sel(r.p,'depot','Always starts at',depO('Any'))}</td><td>${sel(r.p,'workFor','Main depot',WF_OPTS)}</td><td>${sel(r.p,'workFor2','Secondary depot',WF2_OPTS)}</td><td>${sel(r.p,'start','Start time',hrsO(r))}</td><td>${wk7(r)}</td></tr>`).join('')
    +'</tbody></table></div>';
+  h+=goneT('driver');
   h+=`<div class="rh dsp"><h2>Dispatchers · ${dsp.length}</h2><button class="btn" data-add="dispatcher">Add dispatcher</button>
     <p>Each day Create schedule puts one dispatcher on Kelfield, one on Zenway morning and one on Zenway night (change the numbers in Settings). Dispatchers with no driving licence always dispatch. Dispatchers with AZ or DZ cover any desk still open and drive the other days. In Planned, a filled day is dispatching and an outlined day is driving.</p></div>`;
-  h+=`<div class="scroll"><table class="list stack tc-dsp"><thead><tr><th><span class="nmh">Name ${rSortSel('rsort2')}</span></th><th>Agency</th><th>Role</th><th>Dispatches for</th><th>Shift</th><th>Days a week</th><th>Days off</th><th>Drives when not dispatching</th><th>Start (12 h shift)</th><th>Planned ${esc(wkShort())}</th></tr></thead><tbody>`
-   +dsp.map(r=>`<tr data-k="r${esc(r.p.id)}" data-sh="${esc(r.p.shift||'AM')}"><td><button class="pn" data-edit="${esc(r.p.id)}" type="button">${esc(r.p.name)}</button>${r.p.note?`<br><span class="hint">${esc(r.p.note)}</span>`:''}</td><td>${agS(r.p)}</td><td>${sel({...r.p,kind:'dispatcher'},'kind','Role',[['dispatcher','Dispatcher'],['driver','Move to drivers']])}</td><td>${sel(r.p,'depot','Dispatches for',[['','–']].concat(DISP_DEPS.map(k=>[k,DEPN[k]])).concat(r.p.depot==='PRO'?[['PRO','Provincial (no dispatch there)']]:[]))}</td><td>${sel(r.p,'shift','Shift',SH.map(k=>[k,SHN[k]]))}</td><td>${dys(r)}</td><td>${offs(r.p)}</td><td>${sel({...r.p,dcls:dLic(r.p)},'dcls','Drives when not dispatching',[['','No, dispatch only'],['AZ','AZ (tractor)'],['DZ','DZ (straight truck)'],['BOTH','AZ or DZ']])}</td><td>${sel(r.p,'start','Start time',hrsO(r))}</td><td>${wk7(r)}</td></tr>`).join('')
+  h+=`<div class="scroll"><table class="list stack tc-dsp"><thead><tr><th><span class="nmh">Name ${rSortSel('rsort2')}</span></th><th>Status</th><th>Agency</th><th>Role</th><th>Dispatches for</th><th>Shift</th><th>Days a week</th><th>Days off</th><th>Drives when not dispatching</th><th>Start (12 h shift)</th><th>Planned ${esc(wkShort())}</th></tr></thead><tbody>`
+   +dsp.map(r=>`<tr data-k="r${esc(r.p.id)}" data-sh="${esc(r.p.shift||'AM')}"><td><button class="pn" data-edit="${esc(r.p.id)}" type="button">${esc(r.p.name)}</button>${r.p.note?`<br><span class="hint">${esc(r.p.note)}</span>`:''}</td><td>${actS(r.p)}</td><td>${agS(r.p)}</td><td>${sel({...r.p,kind:'dispatcher'},'kind','Role',[['dispatcher','Dispatcher'],['driver','Move to drivers']])}</td><td>${sel(r.p,'depot','Dispatches for',[['','–']].concat(DISP_DEPS.map(k=>[k,DEPN[k]])).concat(r.p.depot==='PRO'?[['PRO','Provincial (no dispatch there)']]:[]))}</td><td>${sel(r.p,'shift','Shift',SH.map(k=>[k,SHN[k]]))}</td><td>${dys(r)}</td><td>${offs(r.p)}</td><td>${sel({...r.p,dcls:dLic(r.p)},'dcls','Drives when not dispatching',[['','No, dispatch only'],['AZ','AZ (tractor)'],['DZ','DZ (straight truck)'],['BOTH','AZ or DZ']])}</td><td>${sel(r.p,'start','Start time',hrsO(r))}</td><td>${wk7(r)}</td></tr>`).join('')
    +'</tbody></table></div>';
-  if(gone.length)h+=`<div class="rh gone"><h2>Removed · ${gone.length}</h2></div><div class="scroll"><table class="list stack"><thead><tr><th>Name</th><th>Role</th><th></th></tr></thead><tbody>`
-   +gone.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.kind==='dispatcher'?'Dispatcher':'Driver'}</td><td><button class="btn sm" type="button" data-restore="${esc(p.id)}">Restore</button> <button class="btn sm" type="button" data-edit="${esc(p.id)}">Edit</button></td></tr>`).join('')+'</tbody></table></div>';
+  h+=goneT('dispatcher');
   setHtml($('v-roster'),h);
 }
 function renderUnits(){
@@ -4122,6 +4128,7 @@ function openAdd(d,g,dep){
   pS.addEventListener('change',()=>upd(true));tS.addEventListener('change',()=>upd(false));if(uS)uS.addEventListener('change',()=>upd(false));
 }
 
+const actTxt=(p,on)=>on?`${p.name} is active again${p.id&&Object.entries(S.snaps).some(([w,v])=>w>=curWeek&&!(v.rows||{})[p.id])?'. Weeks already created do not have them yet: use Update Week':''}`:`${p.name} is now inactive and off the schedule`;
 function openPerson(id,kind){
   const ex=id?S.people.find(x=>x.id===id):null;
   if(id&&!ex)return;
@@ -4131,6 +4138,7 @@ function openPerson(id,kind){
   const html=`<div class="dh"><h2>${ex?esc(p.name):'Add '+(p.kind==='dispatcher'?'dispatcher':'driver')}</h2><p>${ex?'Changes apply to every week that has not been changed by hand.':'They appear in the schedule as soon as you save.'}</p></div>
   <div class="dbd">
     <label>Name<input id="p-name" required maxlength="60" value="${esc(p.name)}" autocomplete="off"></label>
+    ${ex?`<label>Status<select id="p-act"><option value="1">Active</option><option value="0" ${p.active===false?'selected':''}>Inactive (not on the schedule)</option></select></label>`:''}
     <label>Agency<select id="p-ag"><option value="">None</option>${agList().concat(p.agency&&!agList().includes(String(p.agency))?[String(p.agency)]:[]).map(a=>`<option value="${esc(a)}" ${String(p.agency||'')===a?'selected':''}>${esc(a)}</option>`).join('')}</select></label>
     <div class="f2">
       <label>Role<select id="p-kind"><option value="driver" ${p.kind!=='dispatcher'?'selected':''}>Driver</option><option value="dispatcher" ${p.kind==='dispatcher'?'selected':''}>Dispatcher</option></select></label>
@@ -4150,20 +4158,18 @@ function openPerson(id,kind){
     <p class="hint">W1 weeks are the week of Dec 13, 2026 and every second week after it; W2 weeks are the ones in between. ${esc(wkShort())} is a W${wkType()+1} week.</p>
     <label>Note<input id="p-note" maxlength="120" value="${esc(p.note||'')}"></label>
   </div>
-  <div class="dft">${ex?`<button class="btn ${p.active===false?'':'dg'}" type="submit" data-act="1">${p.active===false?'Restore':'Remove from schedule'}</button><button class="btn dg" type="button" id="p-del">Delete for good</button>`:''}<span class="sp"></span><button class="btn" type="button" data-x="close">Cancel</button><button class="btn p" type="submit">Save</button></div>`;
+  <div class="dft">${ex?`<button class="btn dg" type="button" id="p-del">Delete for good</button>`:''}<span class="sp"></span><button class="btn" type="button" data-x="close">Cancel</button><button class="btn p" type="submit">Save</button></div>`;
   openDlg(html,async btn=>{
     if(!canEdit()){toast(S.canWrite?'Still loading. Try again in a moment.':'You can view this schedule but not change it.');return false}
     const v=k=>$(k).value;
     const name=v('p-name').trim();if(!name){$('p-name').focus();return false}
     const altv=[Math.min(7,Math.max(0,Number(v('p-a0'))||0)),Math.min(7,Math.max(0,Number(v('p-a1'))||0))];
     const data={...(ex||{}),name,kind:v('p-kind'),cls:v('p-cls'),shift:v('p-shift'),days:altv[0],start:v('p-start')===''?'':Number(v('p-start')),
-      depot:v('p-dep'),agency:v('p-ag'),workFor:v('p-wf'),workFor2:v('p-wf2'),unit:v('p-kind')==='dispatcher'?'':v('p-unit'),unit2:v('p-kind')==='dispatcher'?'':v('p-unit2'),dcls:v('p-dcls'),az:['AZ','BOTH'].includes(v('p-dcls')),off:[...df.querySelectorAll('input[name=off]:checked')].map(x=>Number(x.value)),alt:altv,note:v('p-note').trim(),active:ex?ex.active!==false:true};
+      depot:v('p-dep'),agency:v('p-ag'),workFor:v('p-wf'),workFor2:v('p-wf2'),unit:v('p-kind')==='dispatcher'?'':v('p-unit'),unit2:v('p-kind')==='dispatcher'?'':v('p-unit2'),dcls:v('p-dcls'),az:['AZ','BOTH'].includes(v('p-dcls')),off:[...df.querySelectorAll('input[name=off]:checked')].map(x=>Number(x.value)),alt:altv,note:v('p-note').trim(),active:ex?v('p-act')!=='0':true};
     delete data.id;
-    if(btn&&btn.dataset.act)data.active=!(ex.active!==false);
-    if(btn&&btn.dataset.act&&!data.active){dlg.close();await animOut(`[data-k="r${CSS.escape(id)}"]`)}
     const ok=await put('people',id||('p'+Date.now().toString(36)),data);
     if(!ok)render();
-    if(ok)toast(btn&&btn.dataset.act?(data.active?'Restored':'Removed from the schedule'):'Saved');
+    if(ok)toast(ex&&data.active!==(ex.active!==false)?actTxt({...data,id},data.active):'Saved');
     return ok;
   });
   const kindSync=()=>{const k=$('p-kind').value;df.querySelectorAll('[data-k]').forEach(e=>e.hidden=e.dataset.k!==(k==='dispatcher'?'dispatcher':'driver'));
@@ -4370,7 +4376,7 @@ function openHol(h){
     if(!sn)out.push(t==='closed'?'This week is not created yet. No one is planned that day, and it counts toward their week, so the day is not moved to another one.':'This week is not created yet, so it is planned with these numbers.');
     else if(t==='closed'){
       const hand=w===S.week?S.ov:null,on=Object.entries(sn.rows).filter(([id,r])=>Array.isArray(r.work)&&r.work[d]&&S.people.some(p=>p.id===id&&p.active!==false));
-      if(hand){const by=on.filter(([id])=>!(hand[id+'_'+d]&&hand[id+'_'+d].st)).length,kp=S.people.filter(p=>hand[p.id+'_'+d]&&hand[p.id+'_'+d].st==='W').map(p=>p.name);
+      if(hand){const by=on.filter(([id])=>!(hand[id+'_'+d]&&hand[id+'_'+d].st)).length,kp=S.people.filter(p=>p.active!==false&&hand[p.id+'_'+d]&&hand[p.id+'_'+d].st==='W').map(p=>p.name);
         out.push(`${by} ${by===1?'person':'people'} planned that day will show as off. They come back if you remove the holiday.`);
         if(kp.length)out.push(`Changed by hand, so still working: ${kp.map(esc).join(', ')}. Take them off on View Schedule if they are not needed.`)}
       else out.push('This week is already created. People planned that day will show as off, except those put on by hand. They come back if you remove the holiday.')}
@@ -4529,7 +4535,7 @@ const BK_ABOUT={
   purpose:'Full backup of the NRV Master Schedule artifact. Import it with the Import Backup button on the Roster tab to put everything back. Each section is keyed by the document id in the artifact database (collection/id), so it can also be restored document by document.',
   artifact:'https://claude.ai/artifact/BMH6Hhsgj9P1kbBfcL25SG',
   sections:{
-    people:'Roster, db collection "people". kind driver|dispatcher; agency = the agency the person comes from (one of config agencies, "" = none); cls AZ (tractor only), DZ (straight truck only) or BOTH; shift AM (before 12 PM), PM (12-3 PM) or NT (6 PM and later); days = days worked per week; off = day numbers they do not work (0 Sun ... 6 Sat); alt = [W1 days, W2 days] for everyone: W1 is the week of 2026-12-13 and every second week after, W2 the weeks between (days = the W1 number, kept for older copies); depot = always starts at (KEL Kelfield, ZEN Zenway, PRO Provincial) or the depot a dispatcher dispatches for; workFor = depot (KEL/ZEN/PRO) or group they work in (KF Kelfield Fortinos, KD Kelfield DSD, ZMA Zenway Morning AZ, ZMD Zenway Morning DZ, ZNA Zenway Night AZ, PRO Provincial), "" = Settings decide (shown as Main depot); workFor2 = Secondary depot, same codes, used only when Main depot is full that day ("" = none); unit = truck # pinned for the whole week ("" = auto); unit2 = backup truck used when unit is in use by another driver that day; start = fixed start hour 0-23 ("" = auto); dcls = dispatcher driving licence ("" dispatch only, AZ, DZ or BOTH; older rows only have az true/false); az = dispatcher can drive a tractor; active false = removed from the schedule.',
+    people:'Roster, db collection "people". kind driver|dispatcher; active false = Inactive: kept on the Roster, never on the schedule; agency = the agency the person comes from (one of config agencies, "" = none); cls AZ (tractor only), DZ (straight truck only) or BOTH; shift AM (before 12 PM), PM (12-3 PM) or NT (6 PM and later); days = days worked per week; off = day numbers they do not work (0 Sun ... 6 Sat); alt = [W1 days, W2 days] for everyone: W1 is the week of 2026-12-13 and every second week after, W2 the weeks between (days = the W1 number, kept for older copies); depot = always starts at (KEL Kelfield, ZEN Zenway, PRO Provincial) or the depot a dispatcher dispatches for; workFor = depot (KEL/ZEN/PRO) or group they work in (KF Kelfield Fortinos, KD Kelfield DSD, ZMA Zenway Morning AZ, ZMD Zenway Morning DZ, ZNA Zenway Night AZ, PRO Provincial), "" = Settings decide (shown as Main depot); workFor2 = Secondary depot, same codes, used only when Main depot is full that day ("" = none); unit = truck # pinned for the whole week ("" = auto); unit2 = backup truck used when unit is in use by another driver that day; start = fixed start hour 0-23 ("" = auto); dcls = dispatcher driving licence ("" dispatch only, AZ, DZ or BOTH; older rows only have az true/false); az = dispatcher can drive a tractor; active false = removed from the schedule.',
     units:'Trucks, db collection "units". type T (tractor, AZ) or S (straight truck, DZ); pallets = max pallets a straight truck carries ("" = not set); depot = where it parks and is picked up; active false = out of service; svc = service dates [{from, to, note}], not used on those days.',
     config:'Settings, db doc "config/main". hos = {rest: least hours off between shifts, max: most hours in 7 days}, 0 = not checked; agencies = the list of agencies in the Roster; prules = truck size rules [{g, n, min pallets}]; xrules = rules typed in Settings; stdOff = ids of standing rules switched off (mainwork, moveshort, windows, runs, desks, samegroup); stdEdit = {standing rule id: new wording}, used once its crules entry is ok; crules = typed rules turned into planner rules by Claude, [{src (the typed text), status ok|standing|unsupported, rules (dayOff, onlyDays, maxDays, maxConsec, group, notGroup, start, truck, seatsMin, seatsMax, window, desks, truckSize), summary, why}]; seats = drivers needed per group, class and day, {group: {AZ: [Sun..Sat], DZ: [Sun..Sat]}}, groups KF, KD, ZMA, ZMD, ZNA, PRO; win = {group: [earliest start hour, latest start hour]}; runs = special runs, a list of {id, g (group), c (AZ or DZ), t (start hour), days (7 booleans Sun-Sat), note (shown on View Schedule)}, each takes one of the seats of its group on its days (counted inside seats, not added); older backups have need/proAz/dsdAz instead (read as seats); all shifts are 12 hours; disp = dispatchers on duty per day for KEL (Kelfield), ZENAM (Zenway morning) and ZENNT (Zenway night), default 1 each; optional times (start hours per shift) and anchor week. Null when never set (defaults apply).',
     weeks:'Weeks made with Create schedule, db collection "wk", keyed by the Sunday the week starts. rows[personId]: days, work (7 booleans Sun-Sat, true = working), req (7 booleans, true = asked off), start (hour), home (weekly truck), grp (group code per day), role (dispatchers: dispatch or drive per day), seat (AZ or DZ seat per day), run (special run id per day), moved (from day and to day as two digits, 0 = Sun: "51" = Fri to Mon), short (days dropped for want of a seat). seats/win/disp/runs = the Settings used when it was created (older weeks: need/proAz/dsdAz).',
@@ -5306,6 +5312,9 @@ for(const v of ['roster','units']){
       if(await patch('people',p.id,{alt:a,days:a[0]}))toast(`Saved: ${p.name} works ${a[0]} days in W1 weeks and ${a[1]} in W2 weeks`);else{S.dirty=false;s.blur();render()}
       return;
     }
+    if(f==='active'&&col==='people'){const on=v==='1',was=p.active!==false;S.dirty=false;s.blur();// so the row moves to its list now
+      if(await patch('people',p.id,{active:on})){S.undo.push([{col:'people',id:p.id,prev:{active:was}}]);if(S.undo.length>40)S.undo.shift();UW=Date.now()+5000;toast(actTxt(p,on))}else{S.dirty=false;s.blur();render()}
+      return}
     if(f==='dcls'){if(await patch('people',p.id,{dcls:v,az:v==='AZ'||v==='BOTH'}))toast(`Saved: ${p.name}`);else{S.dirty=false;s.blur();render()}return}
     if(f==='pallets'){if(await patch('units',p.id,{pallets:v===''?'':Number(v)}))toast(`Saved: unit ${p.unit}, ${v?v+' pallets':'max pallets not set'}`);else{S.dirty=false;s.blur();render()}return}
     if(f==='days')v=Number(v);else if(f==='start')v=v===''?'':Number(v);else if(f==='az'||f==='active')v=v==='1';
@@ -5413,7 +5422,6 @@ document.querySelector('main').addEventListener('click',async e=>{
   if(t.dataset.unit)return openUnit(t.dataset.unit,t.dataset.sdates?'':undefined);
   if(t.dataset.addunit)return openUnit(null);
   if(t.dataset.day!==undefined){S.day=Number(t.dataset.day);keepUi();return render()}
-  if(t.dataset.restore){const p=S.people.find(x=>x.id===t.dataset.restore);if(!p)return;if(!canEdit())return toast('Still loading. Try again in a moment.');const d={...p,active:true};delete d.id;if(await put('people',p.id,d))toast('Restored');return}
   if(t.dataset.agmail)return openAgMail(t.dataset.agmail);
   // Email is a link to Outlook (see agOwa). Copy the To list or the subject:
   if(t.dataset.agcp){const ag=t.dataset.ag,what=t.dataset.agcp==='to'?'Emails':'Subject',txt=t.dataset.agcp==='to'?agMailOf(ag).join('; '):agSubject(S.day);
