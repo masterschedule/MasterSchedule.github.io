@@ -1,3 +1,57 @@
+// Fleet link: shows the Burnac fleet app's repair status on the schedule.
+// The fleet app keeps one small public record (public/status): flagged unit numbers, their status and open issues.
+// Here it is laid over the trucks as they load:
+//  - "oos" (out of service in Fleet): the truck counts as out of service on the schedule (active:false), with the reason
+//  - "minor": the truck stays usable and carries a caution with the issue
+// The schedule's own records never get the fleet status: every save of a truck strips it off first.
+(function(){
+  var MAP={},ok=false;
+  function keyOf(id,v){return String((v&&v.unit!=null)?v.unit:id)}
+  // the truck as the schedule sees it: its own record plus the fleet status
+  function overlay(id,v){
+    var st=MAP[keyOf(id,v)];if(!st||!v)return v;
+    var o=Object.assign({},v,{fleet:{s:st.s,r:st.r||'',since:st.since||''}});
+    if(st.s==='oos'){o._fleetOff=true;o._activeRaw=v.active;o.active=false}
+    return o;
+  }
+  // what gets saved: never the fleet layer. If the fleet made the truck read as out of service and the save still
+  // says so, keep the schedule's own in-service setting.
+  function clean(id,data,raw){
+    if(!data||typeof data!=='object')return data;
+    var d=Object.assign({},data);delete d.fleet;delete d._fleetOff;delete d._activeRaw;
+    var st=MAP[String((d.unit!=null)?d.unit:id)];
+    if(st&&st.s==='oos'&&d.active===false&&raw&&raw.active!==false)d.active=raw.active===undefined?true:raw.active;
+    return d;
+  }
+  function wrap(db,subscribe){
+    var raw={},subs=[];
+    function snapOf(s){
+      var docs=s.docs.map(function(x){var v=x.data();raw[x.id]=v;return {id:x.id,exists:true,metadata:x.metadata,data:function(){return overlay(x.id,v)},get:function(f){var o=overlay(x.id,v);return o?o[f]:undefined}}});
+      return {docs:docs,size:docs.length,empty:!docs.length,metadata:s.metadata,docChanges:function(){return s.docChanges?s.docChanges():[]},forEach:function(f){docs.forEach(f)}};
+    }
+    function unitsColl(c){
+      return Object.assign({},c,{
+        onSnapshot:function(cb,err){var sub={cb:cb,last:null};subs.push(sub);
+          var un=c.onSnapshot(function(s){sub.last=s;cb(snapOf(s))},err);
+          return function(){var i=subs.indexOf(sub);if(i>=0)subs.splice(i,1);if(typeof un==='function')un()}},
+        doc:function(id){var r=c.doc(id);return Object.assign({},r,{
+          set:function(d){return r.set(clean(id,d,raw[id]))},
+          update:function(f){return r.update(clean(id,f,raw[id]))}})}
+      });
+    }
+    subscribe(function(map){MAP=map||{};ok=true;subs.forEach(function(s){if(s.last)try{s.cb(snapOf(s.last))}catch(e){}})});
+    return Object.assign({},db,{
+      collection:function(n){var c=db.collection(n);return n==='units'?unitsColl(c):c},
+      doc:function(p){var r=db.doc(p),a=String(p).split('/');if(a[0]!=='units')return r;var id=a[1];
+        return Object.assign({},r,{set:function(d){return r.set(clean(id,d,raw[id]))},update:function(f){return r.update(clean(id,f,raw[id]))}})}
+    });
+  }
+  // live source: the fleet app's Firebase project, read-only, no sign-in. If it cannot be reached, nothing is laid over.
+  var FLEET_CFG={apiKey:"AIzaSyAKiUbBMinxWNXFcYXVD1vxURPAzs-oWNw",authDomain:"burnac-fleet.firebaseapp.com",projectId:"burnac-fleet",storageBucket:"burnac-fleet.firebasestorage.app",messagingSenderId:"110113706857",appId:"1:110113706857:web:97f6ba16c21ab4c91223f8"};
+  function source(cb){try{var app=firebase.initializeApp(FLEET_CFG,'fleet');app.firestore().doc('public/status').onSnapshot(function(s){cb(s.exists?((s.data()||{}).units||{}):{})},function(){cb({})})}catch(e){}}
+  window.NRVFleet={wrap:wrap,overlay:overlay,source:source,setMap:function(m){MAP=m||{}},status:function(){return ok}};
+})();
+
 // Master Schedule on GitHub Pages: data lives in Firebase (Cloud Firestore), shared live with everyone signed in.
 // This file gives the schedule app the same small database interface it used inside Claude, plus:
 //  - sign-in with an emailed link (each person uses their own email address)
@@ -154,7 +208,7 @@
       wrapRestore();
       bar();
       mountAcc();
-      resolveDb(db);
+      resolveDb(window.NRVFleet?window.NRVFleet.wrap(db,window.NRVFleet.source):db);
     }).catch(function(err){
       var c=(err&&err.code)||'';
       if(c==='permission-denied'||c==='permission_denied')show('noaccess',{email:myEmail});

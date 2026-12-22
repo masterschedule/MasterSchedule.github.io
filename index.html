@@ -5,6 +5,60 @@
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
 <script>
+// Fleet link: shows the Burnac fleet app's repair status on the schedule.
+// The fleet app keeps one small public record (public/status): flagged unit numbers, their status and open issues.
+// Here it is laid over the trucks as they load:
+//  - "oos" (out of service in Fleet): the truck counts as out of service on the schedule (active:false), with the reason
+//  - "minor": the truck stays usable and carries a caution with the issue
+// The schedule's own records never get the fleet status: every save of a truck strips it off first.
+(function(){
+  var MAP={},ok=false;
+  function keyOf(id,v){return String((v&&v.unit!=null)?v.unit:id)}
+  // the truck as the schedule sees it: its own record plus the fleet status
+  function overlay(id,v){
+    var st=MAP[keyOf(id,v)];if(!st||!v)return v;
+    var o=Object.assign({},v,{fleet:{s:st.s,r:st.r||'',since:st.since||''}});
+    if(st.s==='oos'){o._fleetOff=true;o._activeRaw=v.active;o.active=false}
+    return o;
+  }
+  // what gets saved: never the fleet layer. If the fleet made the truck read as out of service and the save still
+  // says so, keep the schedule's own in-service setting.
+  function clean(id,data,raw){
+    if(!data||typeof data!=='object')return data;
+    var d=Object.assign({},data);delete d.fleet;delete d._fleetOff;delete d._activeRaw;
+    var st=MAP[String((d.unit!=null)?d.unit:id)];
+    if(st&&st.s==='oos'&&d.active===false&&raw&&raw.active!==false)d.active=raw.active===undefined?true:raw.active;
+    return d;
+  }
+  function wrap(db,subscribe){
+    var raw={},subs=[];
+    function snapOf(s){
+      var docs=s.docs.map(function(x){var v=x.data();raw[x.id]=v;return {id:x.id,exists:true,metadata:x.metadata,data:function(){return overlay(x.id,v)},get:function(f){var o=overlay(x.id,v);return o?o[f]:undefined}}});
+      return {docs:docs,size:docs.length,empty:!docs.length,metadata:s.metadata,docChanges:function(){return s.docChanges?s.docChanges():[]},forEach:function(f){docs.forEach(f)}};
+    }
+    function unitsColl(c){
+      return Object.assign({},c,{
+        onSnapshot:function(cb,err){var sub={cb:cb,last:null};subs.push(sub);
+          var un=c.onSnapshot(function(s){sub.last=s;cb(snapOf(s))},err);
+          return function(){var i=subs.indexOf(sub);if(i>=0)subs.splice(i,1);if(typeof un==='function')un()}},
+        doc:function(id){var r=c.doc(id);return Object.assign({},r,{
+          set:function(d){return r.set(clean(id,d,raw[id]))},
+          update:function(f){return r.update(clean(id,f,raw[id]))}})}
+      });
+    }
+    subscribe(function(map){MAP=map||{};ok=true;subs.forEach(function(s){if(s.last)try{s.cb(snapOf(s.last))}catch(e){}})});
+    return Object.assign({},db,{
+      collection:function(n){var c=db.collection(n);return n==='units'?unitsColl(c):c},
+      doc:function(p){var r=db.doc(p),a=String(p).split('/');if(a[0]!=='units')return r;var id=a[1];
+        return Object.assign({},r,{set:function(d){return r.set(clean(id,d,raw[id]))},update:function(f){return r.update(clean(id,f,raw[id]))}})}
+    });
+  }
+  // live source: the fleet app's Firebase project, read-only, no sign-in. If it cannot be reached, nothing is laid over.
+  var FLEET_CFG={apiKey:"AIzaSyAKiUbBMinxWNXFcYXVD1vxURPAzs-oWNw",authDomain:"burnac-fleet.firebaseapp.com",projectId:"burnac-fleet",storageBucket:"burnac-fleet.firebasestorage.app",messagingSenderId:"110113706857",appId:"1:110113706857:web:97f6ba16c21ab4c91223f8"};
+  function source(cb){try{var app=firebase.initializeApp(FLEET_CFG,'fleet');app.firestore().doc('public/status').onSnapshot(function(s){cb(s.exists?((s.data()||{}).units||{}):{})},function(){cb({})})}catch(e){}}
+  window.NRVFleet={wrap:wrap,overlay:overlay,source:source,setMap:function(m){MAP=m||{}},status:function(){return ok}};
+})();
+
 // Master Schedule on GitHub Pages: data lives in Firebase (Cloud Firestore), shared live with everyone signed in.
 // This file gives the schedule app the same small database interface it used inside Claude, plus:
 //  - sign-in with an emailed link (each person uses their own email address)
@@ -161,7 +215,7 @@
       wrapRestore();
       bar();
       mountAcc();
-      resolveDb(db);
+      resolveDb(window.NRVFleet?window.NRVFleet.wrap(db,window.NRVFleet.source):db);
     }).catch(function(err){
       var c=(err&&err.code)||'';
       if(c==='permission-denied'||c==='permission_denied')show('noaccess',{email:myEmail});
@@ -902,6 +956,12 @@ select.ss:has(option[value="0"]:checked){opacity:.4}
 select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:checked):focus{opacity:1}
 .sw.kw{background:color-mix(in srgb,var(--k) 15%,var(--card));border:1px solid var(--line);border-left:4px solid var(--k)}
 .agc+p.hint{text-align:center;margin-top:8px}
+/* Fleet link */
+.spl li:has(.fltr){flex-wrap:wrap}
+.fltm{display:inline-block;font-size:11px;color:#a35f00;background:#fff1da;border-radius:4px;padding:0 4px;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fltx{background:#c62828!important;color:#fff!important;font-weight:700;cursor:default}
+.fltr{display:block;flex-basis:100%;color:#c62828;font-size:11px;margin-top:1px}
+.fltn{color:#c62828;font-size:12px;margin-top:3px}.fltn.m{color:#a35f00}
 /* View Schedule: Spare Units card */
 .dcol.spare h3{background:color-mix(in srgb,var(--mut) 55%,var(--card))}
 .dcol.spare h4{display:flex;justify-content:space-between;align-items:center;margin:0;padding:8px 14px 4px;font-size:13px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
@@ -2699,7 +2759,7 @@ function plan(lite){
     // a truck picked by hand on a day it is away for service
     for(const c of r.cells){const v=c.st==='W'&&c.role==='drive'&&c.u&&inSvc(c.u,c.d);if(v){c.rsvW=`${c.u} is away for service until ${svcUntil(v)}`;add(c.d,r,'bad',`${r.p.name} is on ${c.u}, which is away for service until ${svcUntil(v)}`)}}
     // or picked by hand and out of service (days already past are left as they happened)
-    for(const c of r.cells){const U=c.st==='W'&&c.role==='drive'&&c.u&&UM[String(c.u)];if(U&&U.active===false&&dsOf(c.d)>=ymd(new Date())){c.rsvW=`${c.u} is out of service`;add(c.d,r,'bad',`${r.p.name} is on ${c.u}, which is out of service`)}}
+    for(const c of r.cells){const U=c.st==='W'&&c.role==='drive'&&c.u&&UM[String(c.u)];if(U&&U.active===false&&dsOf(c.d)>=ymd(new Date())){c.rsvW=`${c.u} is out of service${fleetWhy(U)}`;add(c.d,r,'bad',`${r.p.name} is on ${c.u}, which is out of service${fleetWhy(U)}`)}}
     if(r.pinned)for(const c of r.cells)if(c.st==='W'&&c.role==='drive'&&c.u&&c.u!==r.home&&!c.fixedU){
       const v=inSvc(r.home,c.d);if(v){add(c.d,r,'info',`${r.p.name} is on ${c.viaBackup?'backup truck ':''}${c.u}: ${r.home} is away for service until ${svcUntil(v)}`);continue}
       if(c.proT){add(c.d,r,'info',`${r.p.name} is on ${c.u}, the truck parked at Provincial`);continue}
@@ -3055,15 +3115,15 @@ function renderDay(){
     const ty=typesOf(r.p).filter(t=>!AZONLY.has(c.grp)||t==='T');const h=d*24+c.t,cur=c.u?String(c.u):'';
     // the truck they have now comes first, with what can be done with it right under it (a dropdown opens at the picked line)
     const own=cur&&P.units.find(u=>String(u.unit)===cur);
-    const one=u=>{const v=String(u.unit),busy=!freeFor(v,h,r);return `<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(v)} · ${esc(u.depot)}${svcDay(u,d)?' · service to '+svcUntil(svcDay(u,d)):busy&&v!==cur?' · in use':''}${P.SH&&v===SH_U&&r.p.id!==P.SH.id&&!P.SH.away[d]?' · '+esc(P.SH.name.split(' ')[0])+"'s":''}</option>`};
+    const one=u=>{const v=String(u.unit),busy=!freeFor(v,h,r);return `<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(v)} · ${esc(u.depot)}${svcDay(u,d)?' · service to '+svcUntil(svcDay(u,d)):busy&&v!==cur?' · in use':''}${P.SH&&v===SH_U&&r.p.id!==P.SH.id&&!P.SH.away[d]?' · '+esc(P.SH.name.split(' ')[0])+"'s":''}${fleetMinor(u)?' · ⚠ '+esc(fleetMinor(u)):''}</option>`};
     const og=t=>{const L=P.units.filter(u=>u.type===t&&u!==own);return L.length?`<optgroup label="${t==='T'?'Tractors (AZ)':'Straight trucks (DZ)'}">${L.map(one).join('')}</optgroup>`:''};
     // still on a truck that is already out of service: take it off them, or put it back
     const dead=cur&&!own&&P.UM[cur]&&P.UM[cur].active===false;
     const extra=dead?'':cur&&!own?`<option value="${esc(cur)}" selected>${esc(cur)}</option>`:'';
-    return `<select class="usel${c.type==='T'?' T':''}${c.clash||c.nounit||c.rsvW?' bad':''}" data-us="1" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc('Unit for '+r.p.name+' on '+DAYF[d])}">${own?`<optgroup label="Truck now">${one(own)}<option value="__oos">⛔ Put ${esc(cur)} out of service</option><option value="__svc">🔧 Book service dates for ${esc(cur)}…</option></optgroup>`:dead?`<optgroup label="Truck now"><option value="${esc(cur)}" selected>${esc(cur)} · out of service</option><option value="__oos">↻ Take ${esc(cur)} off, give another truck</option><option value="__in">✓ Put ${esc(cur)} back in service</option></optgroup>`:''}<option value="" ${cur?'':'selected'}>${cur?'Auto (planner picks)':'No unit'}</option>${extra}${ty.map(og).join('')}</select>`;
+    return `<select class="usel${c.type==='T'?' T':''}${c.clash||c.nounit||c.rsvW?' bad':''}" data-us="1" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc('Unit for '+r.p.name+' on '+DAYF[d])}">${own?`<optgroup label="Truck now">${one(own)}<option value="__oos">⛔ Put ${esc(cur)} out of service</option><option value="__svc">🔧 Book service dates for ${esc(cur)}…</option></optgroup>`:dead?`<optgroup label="Truck now"><option value="${esc(cur)}" selected>${esc(cur)} · out of service${esc(fleetWhy(P.UM[cur]))}</option><option value="__oos">↻ Take ${esc(cur)} off, give another truck</option>${fleetOut(P.UM[cur])?`<option value="" disabled>Back in service when it is marked Fixed in the Fleet app</option>`:`<option value="__in">✓ Put ${esc(cur)} back in service</option>`}</optgroup>`:''}<option value="" ${cur?'':'selected'}>${cur?'Auto (planner picks)':'No unit'}</option>${extra}${ty.map(og).join('')}</select>`;
   };
   const li=({r,c})=>`<li class="s-${shOf(c.t)}${c.o?' ed':''}${c.clash||c.nounit||c.rsvW||c.hosW?' bad':''}" draggable="true" tabindex="0" data-k="b${esc(r.p.id)}" data-p="${esc(r.p.id)}" data-d="${d}" aria-label="${esc(`${r.p.name}, ${fmtR(c.t)}, truck ${c.u||'none'} at ${DEPN[c.dep]||c.dep}. Drag to move, or press Enter to edit.`)}">`
-      +`<span class="t">${fmtT(c.t)}<small>to ${fmtT(c.t+12)}</small></span><span class="n">${esc(r.p.name)}<small>${esc(clsOf(r,c))}</small>${c.run?`<button type="button" class="runn" data-runpick="${esc(c.run.id)}" data-d="${d}" title="Pick who does this run">★ ${esc(c.run.note||'Special run')}</button>`:''}${r.worked>r.days?`<b class="ovd" title="${esc(`${r.p.name} is booked ${r.worked} days this week; their regular week is ${r.days}`)}">⚠ ${r.worked}/${r.days} days ${lwTag(r)}</b>`:`<span class="wdn" title="${esc(`${r.p.name} works ${r.worked} of a usual ${r.days} days this week`)}">${r.worked} day${r.worked===1?'':'s'} ${lwTag(r)}</span>`}</span><span class="uc">${uDrop(r,c)}<span class="ut">Truck at ${dtag(c.dep)}</span></span>`
+      +`<span class="t">${fmtT(c.t)}<small>to ${fmtT(c.t+12)}</small></span><span class="n">${esc(r.p.name)}<small>${esc(clsOf(r,c))}</small>${c.run?`<button type="button" class="runn" data-runpick="${esc(c.run.id)}" data-d="${d}" title="Pick who does this run">★ ${esc(c.run.note||'Special run')}</button>`:''}${r.worked>r.days?`<b class="ovd" title="${esc(`${r.p.name} is booked ${r.worked} days this week; their regular week is ${r.days}`)}">⚠ ${r.worked}/${r.days} days ${lwTag(r)}</b>`:`<span class="wdn" title="${esc(`${r.p.name} works ${r.worked} of a usual ${r.days} days this week`)}">${r.worked} day${r.worked===1?'':'s'} ${lwTag(r)}</span>`}</span><span class="uc">${uDrop(r,c)}<span class="ut">Truck at ${dtag(c.dep)}</span>${c.u&&fleetMinor(P.UM[String(c.u)])?`<span class="fltm" title="${esc('Fleet: '+fleetMinor(P.UM[String(c.u)]))}">⚠ ${esc(fleetMinor(P.UM[String(c.u)]))}</span>`:''}</span>`
       +(c.clash?`<b class="dbl">⚠ Unit ${esc(c.u)} double booked within 12 h: ${esc((c.clashW||[]).join(', '))}</b>`:'')
       +(c.rsvW?`<b class="dbl">⚠ ${esc(c.rsvW)}</b>`:'')
       +(c.hosW?`<b class="dbl">⚠ ${esc(c.hosW)}</b>`:'')+(c.str?`<span class="strl"><span class="strn${c.str>6?' s7':''}" title="${esc(strTxt(c.str)+' without a day off up to this day, last week included')}">⚠ ${c.str} days straight · ${c.str*12} hours</span></span>`:'')
@@ -3101,10 +3161,14 @@ function spareUnits(d){
     .sort((a,b)=>(a.type===b.type?0:a.type==='T'?-1:1)||String(a.unit).localeCompare(String(b.unit),undefined,{numeric:true}))
     .map(u=>({u,out:u.active===false||!!svcDay(u,d),svc:u.active===false?null:svcDay(u,d),night:night[String(u.unit)]||null}));
 }
+// Fleet link: status from the Burnac fleet app (see the Fleet link in the sign-in layer)
+const fleetOut=u=>!!(u&&u.fleet&&u.fleet.s==='oos');
+const fleetWhy=u=>u&&u.fleet&&u.fleet.s==='oos'?' (Fleet'+(u.fleet.r?': '+u.fleet.r:'')+')':'';
+const fleetMinor=u=>u&&u.fleet&&u.fleet.s==='minor'?(u.fleet.r||'minor issue'):'';
 // View Schedule: Spare Units card under Provincial
 function spareCard(d){
   const L=spareUnits(d),inS=L.filter(x=>!x.out).length;
-  const grp=(t,lab)=>{const G=L.filter(x=>x.u.type===t);return G.length?`<h4>${lab}<span class="cl">${G.length}</span></h4><ul class="spl">${G.map(({u,out,night,svc})=>`<li class="${out?'out':''}"><span class="u ${t==='T'?'T':''}">${esc(u.unit)}</span>${DEPS.includes(u.depot)?`<i class="d d-${u.depot}">${u.depot}</i>`:`<small>${esc(u.depot||'')}</small>`}${u.type==='S'&&has(u.pallets)?`<small>${esc(u.pallets)} pal</small>`:''}${night?`<small class="ntag" title="${esc('Free in the day. '+night.name+' starts on it at '+fmtT(night.t)+'.')}">Night ${fmtT(night.t)}</small>`:''}<span class="sp"></span>${svc?`<button type="button" class="svc oos" data-unit="${esc(u.id)}" data-sdates="1" title="${esc('Away for service '+calSpan(svc.from,svc.to)+(svc.note?': '+svc.note:'')+'. Click to change the dates')}">Service to ${esc(svcUntil(svc))}</button>`:`<button type="button" class="svc ${out?'oos':'ins'}" data-svc="${esc(u.id)}" title="${esc('Click to mark unit '+u.unit+(out?' in service':' out of service'))}">${out?'Out of service':'In service'}</button>`}</li>`).join('')}</ul>`:''};
+  const grp=(t,lab)=>{const G=L.filter(x=>x.u.type===t);return G.length?`<h4>${lab}<span class="cl">${G.length}</span></h4><ul class="spl">${G.map(({u,out,night,svc})=>`<li class="${out?'out':''}"><span class="u ${t==='T'?'T':''}">${esc(u.unit)}</span>${DEPS.includes(u.depot)?`<i class="d d-${u.depot}">${u.depot}</i>`:`<small>${esc(u.depot||'')}</small>`}${u.type==='S'&&has(u.pallets)?`<small>${esc(u.pallets)} pal</small>`:''}${night?`<small class="ntag" title="${esc('Free in the day. '+night.name+' starts on it at '+fmtT(night.t)+'.')}">Night ${fmtT(night.t)}</small>`:''}${fleetMinor(u)?`<small class="fltm" title="${esc('Fleet: '+fleetMinor(u))}">⚠ ${esc(fleetMinor(u))}</small>`:''}<span class="sp"></span>${fleetOut(u)?`<span class="svc oos fltx" title="${esc('Out of service in the Fleet app'+(u.fleet.r?': '+u.fleet.r:'')+'. It comes back when it is marked Fixed there.')}">DO NOT USE</span>`:svc?`<button type="button" class="svc oos" data-unit="${esc(u.id)}" data-sdates="1" title="${esc('Away for service '+calSpan(svc.from,svc.to)+(svc.note?': '+svc.note:'')+'. Click to change the dates')}">Service to ${esc(svcUntil(svc))}</button>`:`<button type="button" class="svc ${out?'oos':'ins'}" data-svc="${esc(u.id)}" title="${esc('Click to mark unit '+u.unit+(out?' in service':' out of service'))}">${out?'Out of service':'In service'}</button>`}${fleetOut(u)&&u.fleet.r?`<small class="fltr">${esc(u.fleet.r)}</small>`:''}</li>`).join('')}</ul>`:''};
   return `<div class="dcol spare"><h3 title="Units no one starts on during the day shift. A unit marked Night is used by a night driver and free in the day.">Spare Units<small>day shift · ${inS} ready${L.length-inS?` · ${L.length-inS} out`:''}</small></h3>${L.length?grp('T','Tractors')+grp('S','Straight trucks'):'<p class="none">Every unit is in use on the day shift.</p>'}</div>`;
 }
 // special run on View Schedule: click the ★ run name (or "no driver yet") to pick who does it that day. The picked
@@ -3646,7 +3710,7 @@ function renderUnits(){
         +`<td>${usel(u,'type','Type',[['T','Tractor (AZ)'],['S','Straight truck (DZ)']],u.type)}</td>`
         +`<td>${u.type==='S'?usel(u,'pallets','Max pallets',[['','Not set']].concat(PAL_OPTS.map(n=>[String(n),n+' pallets'])),has(u.pallets)?u.pallets:''):'<span style="color:var(--mut)">–</span>'}</td>`
         +`<td>${usel(u,'depot','Parked at',DEPS.map(k=>[k,DEPN[k]]).concat(DEPS.includes(u.depot)?[]:[[u.depot,u.depot]]),u.depot)}</td>`
-        +`<td class="${u.active===false?'out':''}">${usel(u,'active','Status',[['1','In service'],['','Out of service']],u.active===false?'':'1')}${svcCell(u)}</td>`
+        +`<td class="${u.active===false?'out':''}">${usel(u,'active','Status',[['1','In service'],['','Out of service']],(u._fleetOff?u._activeRaw:u.active)===false?'':'1')}${fleetOut(u)?`<div class="fltn">⛔ Out of service in Fleet${u.fleet.r?': '+esc(u.fleet.r):''}</div>`:fleetMinor(u)?`<div class="fltn m">⚠ ${esc(fleetMinor(u))}</div>`:''}${svcCell(u)}</td>`
         +`<td>${(assigned[String(u.unit)]||[]).map(esc).join(', ')||'<span style="color:var(--mut)">Auto</span>'}</td>`
         +`<td>${us.length?`<span class="uwk"><b>${new Set(us.map(x=>x.c.d)).size}d</b>${who.map(n=>`<span class="nch">${esc(n)}</span>`).join('')}</span>`:'<span style="color:var(--mut)">Spare</span>'}</td><td><button class="umore" type="button" data-unit="${esc(u.id)}" title="${esc('Note or delete unit '+u.unit)}" aria-label="${esc('Note or delete unit '+u.unit)}">⋯</button></td></tr>`}).join('');
   }
@@ -3970,7 +4034,7 @@ function openUnit(id,sd){
     <label>Parked at<select id="u-d">${DEPS.map(k=>`<option value="${k}" ${u.depot===k?'selected':''}>${DEPN[k]}</option>`).join('')}</select></label>
     <label>Max pallets (straight trucks)<select id="u-p"><option value="">Not set</option>${PAL_OPTS.map(n=>`<option value="${n}" ${Number(u.pallets)===n?'selected':''}>${n} pallets</option>`).join('')}</select></label>
   </div>
-  <label class="chk"><input type="checkbox" id="u-a" ${u.active!==false?'checked':''}> In service</label>
+  <label class="chk"><input type="checkbox" id="u-a" ${(u._fleetOff?u._activeRaw:u.active)!==false?'checked':''}> In service</label>${fleetOut(u)?`<p class="fltn">⛔ Out of service in the Fleet app${u.fleet.r?': '+esc(u.fleet.r):''}. It stays out of the schedule until it is marked Fixed there.</p>`:''}
   <label>Note<input id="u-note" maxlength="80" value="${esc(u.note||'')}" placeholder="e.g. tail lift slow"></label>
   <fieldset id="u-sv"><legend>Service dates</legend><p class="hint">The truck is not used on these days and comes back by itself after. Drivers who have it get their backup truck, or a free one.</p><div id="u-svl"></div><button class="btn sm" type="button" id="u-sva">+ Add dates</button></fieldset></div>
   <div class="dft">${ex?'<button class="btn dg" type="button" id="u-del">Delete unit</button>':''}<span class="sp"></span><button class="btn" type="button" data-x="close">Cancel</button><button class="btn p" type="submit">Save</button></div>`;
