@@ -111,6 +111,10 @@ const palOf=u=>u&&u.type==='S'?(Number(u.pallets)||0):0;
 // service dates on a unit (Units): svc = [{from, to, note}], YYYY-MM-DD, both days included. The entry on a date, or null
 const svcList=u=>u&&Array.isArray(u.svc)?u.svc.filter(x=>x&&x.from&&x.to&&x.from<=x.to):[];
 const svcOn=(u,ds)=>ds?svcList(u).find(x=>x.from<=ds&&ds<=x.to)||null:null;
+// holidays (Calendar, + Holiday): config.hol = [{date, name, type}]. closed = no one is planned and nothing is needed;
+// short = the day has its own numbers: seats {group: {AZ, DZ}}, desks {desk: n}, runs false = no special runs.
+const holsOf=cfg=>{const a=(cfg||{}).hol;return Array.isArray(a)?a.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.date||'')&&(x.type==='closed'||x.type==='short')):[]};
+const holWk=(cfg,week)=>{if(!week)return z7(null);const L=holsOf(cfg);return DAYS.map((_,d)=>{const s=ymd(addD(parse(week),d));return L.find(x=>x.date===s)||null})};
 const inWin=(w,t)=>w[0]<=w[1]?t>=w[0]&&t<=w[1]:(t>=w[0]||t<=w[1]);
 
 /* ---------- people ---------- */
@@ -287,13 +291,24 @@ function make(ctx){
     return q||p;
   }
   // seats, start windows, desks, runs and truck size rules with the standing and added rules on top
-  function seatsEff(week){const st=seatsOf(cfg);for(const x of activeRules(week))if(x.type==='seatsMin'||x.type==='seatsMax')for(const d of x.days){const v=st[x.g][x.c][d];st[x.g][x.c][d]=x.type==='seatsMin'?Math.max(v,x.n):Math.min(v,x.n)}return st}
+  // noHol: as if no day were a holiday
+  const hols=week=>holWk(cfg,week);
+  function holSeats(st,week){
+    const H=hols(week);if(!H.some(Boolean))return st;
+    const num=(v,n)=>has(v)?Math.max(0,Number(v)||0):n,m={};
+    for(const k in st){m[k]={};for(const c of CLS2)m[k][c]=st[k][c].map((n,d)=>{const h=H[d];return !h?n:h.type==='closed'?0:num(((h.seats||{})[k]||{})[c],n)})}
+    return m;
+  }
+  function holDesks(dd,week){const H=hols(week);return dd.map((m,d)=>{const h=H[d];if(!h)return m;const o={};for(const k in m)o[k]=h.type==='closed'?0:h.desks&&has(h.desks[k])?Math.max(0,Number(h.desks[k])||0):m[k];return o})}
+  function seatsEff(week,noHol){const st=seatsRaw(week);return noHol?st:holSeats(st,week)}
+  function seatsRaw(week){const st=seatsOf(cfg);for(const x of activeRules(week))if(x.type==='seatsMin'||x.type==='seatsMax')for(const d of x.days){const v=st[x.g][x.c][d];st[x.g][x.c][d]=x.type==='seatsMin'?Math.max(v,x.n):Math.min(v,x.n)}return st}
   function winEff(week){const w=winOf(cfg);for(const x of activeRules(week))if(x.type==='window')w[x.g]=[x.from,x.to];return w}
   function dispEff(week){const m=dispOf(cfg);if(!stdOn('desks'))for(const k in m)m[k]=0;for(const x of activeRules(week))if(x.type==='desks'&&!x.days)m[x.k]=x.n;return m}
   // desks day by day: desk rules for some days only on top
-  function dispDay(week){const b=dispEff(week),L=activeRules(week).filter(x=>x.type==='desks'&&x.days);return DAYS.map((_,d)=>{const m={...b};for(const x of L)if(x.days.includes(d))m[x.k]=x.n;return m})}
+  function dispDay(week,noHol){const b=dispEff(week),L=activeRules(week).filter(x=>x.type==='desks'&&x.days),dd=DAYS.map((_,d)=>{const m={...b};for(const x of L)if(x.days.includes(d))m[x.k]=x.n;return m});return noHol?dd:holDesks(dd,week)}
   const pRulesEff=week=>pRulesOf(cfg).concat(activeRules(week).filter(x=>x.type==='truckSize').map((x,i)=>({id:'cr'+i,g:x.g,n:x.n,min:x.min})));
-  const runsEff=()=>stdOn('runs')?runsOf(cfg):[];
+  const runsEff=(week,noHol)=>{const L=stdOn('runs')?runsOf(cfg):[],H=noHol?[]:hols(week);
+    return H.some(h=>h&&(h.type==='closed'||h.runs===false))?L.map(x=>({...x,days:x.days.map((on,d)=>on&&!(H[d]&&(H[d].type==='closed'||H[d].runs===false)))})):L};
 
   // group a person is put in when nothing else says (moved to a depot, older weeks)
   function defGroup(dep,p,t,st,W){
@@ -325,8 +340,11 @@ function make(ctx){
     // standing rules that can be switched off in Settings
     const WON=stdOn('windows'),MWON=stdOn('mainwork'),MOVE=stdOn('moveshort'),SG=stdOn('samegroup');
     const PT=stdOn('protruck'),NRV=stdOn('nrvdays'),KL=kenLock(),SHL=shLock(),notOwn=(u,r)=>(KL&&String(u.unit)==='OWN'&&r.p.id!==KL.id)||(SHL&&String(u.unit)===SH_U&&r.p.id!==SHL.id);
-    const runs=runsEff(),st=seatsLessRuns(K?K.st:seatsEff(week),runs),W=K?K.W:winEff(week),dnD=K?K.dnD:dispDay(week),RM=Object.fromEntries(runs.map(x=>[x.id,x]));
-    const R={},CM=opt&&opt.noCal?{}:calMapOf(cal,week);
+    const nc=!!(opt&&opt.noCal),HD=hols(week).map(h=>!!h&&h.type==='closed');// days closed for a holiday
+    const runs=runsEff(week,nc),st=seatsLessRuns(K?(nc?K.st0:K.st):seatsEff(week,nc),runs),W=K?K.W:winEff(week),dnD=K?(nc?K.dnD0:K.dnD):dispDay(week,nc),RM=Object.fromEntries(runs.map(x=>[x.id,x]));
+    const R={},CM=nc?{}:calMapOf(cal,week);
+    // a closed day is off for everyone and counts toward their week like a vacation day: it is not moved to another day
+    if(!nc&&HD.some(Boolean))for(const p of act){const a=CM[p.id]||(CM[p.id]=z7(null));HD.forEach((x,d)=>{if(x&&(!a[d]||a[d].type==='R'))a[d]={type:'H'}})}
     // with time off this week: the week planned without it, to see which of those days each person would have worked
     const W0=Object.keys(CM).length?base(week,{noCal:true,keep:K}):null;
     for(const p of act){
@@ -338,7 +356,7 @@ function make(ctx){
       R[p.id]={p,req,req0,work:req.map(x=>!x),days:Math.max(0,Math.min(daysFor(p,week),p._max??99)-gone),grp:z7(''),seat:z7(''),run:z7(''),moved:[],short:[]};
       if(K){
         const r=R[p.id],row=K.rows[p.id];r.kept=!!row&&!K.fresh.has(p.id);
-        if(r.kept)r.days=Math.max(0,(Number(row.days)||0)-cw.filter((e,d)=>e&&e.type!=='R'&&!hd(r,d)&&row.work[d]).length);
+        if(r.kept)r.days=Math.max(0,(Number(row.days)||0)-cw.filter((e,d)=>e&&e.type!=='R'&&(!hd(r,d)||(e.type==='H'&&!he(r,d).w))&&row.work[d]).length);
         for(let d=0;d<7;d++)if(hd(r,d)){const e=he(r,d);r.work[d]=!!e.w;r.req[d]=!e.w;if(row&&Array.isArray(row.req))r.req0[d]=!!row.req[d];
           if(e.w&&e.drive&&!e.away){r.grp[d]=e.grp||'';r.seat[d]=e.seat||'';r.run[d]=e.run||''}}
       }
@@ -686,13 +704,16 @@ function make(ctx){
     const kind=ids.size?'p':G.size?'g':'d',old=snap.rows||{},PM=Object.fromEntries(people.map(p=>[p.id,p]));
     const none={w:false,drive:false},eff=(id,d)=>(cells[id]&&cells[id][d])||none;
     const has1=snap.seats||snap.need,s0=has1?seatsOf({seats:snap.seats,need:snap.need,proAz:snap.proAz}):seatsEff(week),s1=seatsEff(week);
-    const st={};for(const g of GRPS){st[g.k]={};for(const c of CLS2)st[g.k][c]=DAYS.map((_,d)=>d>=from&&(kind==='g'?G.has(g.k):kind==='d'&&D.has(d))?s1[g.k][c][d]:s0[g.k][c][d])}
+    const HD=hols(week).map(h=>!!h&&h.type==='closed'),raw=seatsEff(week,true);
+    const stS={};for(const g of GRPS){stS[g.k]={};for(const c of CLS2)stS[g.k][c]=DAYS.map((_,d)=>d>=from&&(kind==='g'?G.has(g.k):kind==='d'&&D.has(d))?s1[g.k][c][d]:s0[g.k][c][d])}
+    // holidays count on every day of the plan; days that are not planned again keep their own numbers in the saved week
+    const st=holSeats(stS,week),st0={};for(const g of GRPS){st0[g.k]={};for(const c of CLS2)st0[g.k][c]=stS[g.k][c].map((n,d)=>HD[d]?raw[g.k][c][d]:n)}
     const W=snap.win?winOf({win:snap.win}):winEff(week),W1=winEff(week);if(kind==='g')for(const k of G)W[k]=W1[k];
     const d0=Array.isArray(snap.dispD)&&snap.dispD.length===7?snap.dispD.map(m=>dispOf({disp:m})):snap.disp?DAYS.map(()=>dispOf({disp:snap.disp})):dispDay(week),d1=dispDay(week);
     const dnD=d0.map((m,d)=>kind==='d'&&d>=from&&D.has(d)?d1[d]:m);
     // a group's own drivers (on it at least one of the days that may change), and drivers short of their week
     const mem={};for(const id in old){const c=DAYS.map((_,d)=>eff(id,d));
-      mem[id]=c.some((x,d)=>d>=from&&x.w&&x.drive&&G.has(x.grp))?1:c.filter(x=>x.w).length<(Number(old[id].days)||0)?1:0}
+      mem[id]=c.some((x,d)=>d>=from&&x.w&&x.drive&&G.has(x.grp))?1:c.filter((x,d)=>x.w||(HD[d]&&old[id].work[d])).length<(Number(old[id].days)||0)?1:0}
     const held=(id,d)=>{
       if(d<from)return true;const c=eff(id,d);if(c.hand)return true;
       if(kind==='p')return !ids.has(id);
@@ -701,7 +722,7 @@ function make(ctx){
       if(!PM[id]||PM[id].kind==='dispatcher'||!mem[id])return true;
       return !!c.w&&!(c.drive&&G.has(c.grp));
     };
-    const R=base(week,{keep:{rows:old,fresh:ids,held,eff,st,W,dnD,scope:g=>kind!=='g'||G.has(g)}}),rows={};
+    const R=base(week,{keep:{rows:old,fresh:ids,held,eff,st,st0,W,dnD:holDesks(dnD,week),dnD0:dnD,scope:g=>kind!=='g'||G.has(g)}}),rows={};
     for(const id in old)rows[id]=old[id];
     for(const [id,r] of Object.entries(R)){
       const o=old[id],a=o&&!ids.has(id);if(!o&&!ids.has(id))continue;
@@ -717,7 +738,7 @@ function make(ctx){
       delete row.tD;if(tD)row.tD=tD;
       rows[id]=row;
     }
-    const out={...snap,week,updated:now(),rows,seats:st,win:W};
+    const out={...snap,week,updated:now(),rows,seats:stS,win:W};
     delete out.need;delete out.proAz;delete out.dsdAz;
     if(dnD.some(m=>JSON.stringify(m)!==JSON.stringify(dnD[0])))out.dispD=dnD;else{delete out.dispD;out.disp=dnD[0]}
     return out;
@@ -733,14 +754,15 @@ function make(ctx){
     // seats and start windows this week was made with (created weeks keep their own)
     const tc=snap&&(snap.seats||snap.need)?{seats:snap.seats,need:snap.need,proAz:snap.proAz}:undefined;
     // special runs always come from Settings, also for created weeks
-    const RN=runsEff(),RMp=Object.fromEntries(RN.map(x=>[x.id,x]));
-    const ST0=tc?seatsOf(tc):seatsEff(week),ST=withRuns(ST0,RN),WN=snap&&snap.win?winOf({win:snap.win}):winEff(week);
+    const H=hols(week),RN=runsEff(week),RMp=Object.fromEntries(RN.map(x=>[x.id,x]));
+    const ST0=tc?holSeats(seatsOf(tc),week):seatsEff(week),ST=withRuns(ST0,RN),WN=snap&&snap.win?winOf({win:snap.win}):winEff(week);
     for(const r of all){
       r.cells=DAYS.map((_,d)=>{
         const o=ov[r.p.id+'_'+d]||null,e=CM[r.p.id]?CM[r.p.id][d]:null;
         const stale=!!(o&&o.cal&&o.st===o.calSt&&!(e&&e.id===o.cal));// kept the status of an entry that is gone
         const cs=e&&(stale||!handWins(o,e))?e.type:'';
-        const st=cs||(o&&o.st&&!stale?o.st:(r.work[d]?'W':r.req[d]?'R':'O'));
+        // closed for a holiday: the plan is off that day, a change made by hand still counts
+        const shut=!!(H[d]&&H[d].type==='closed'),st=cs||(o&&o.st&&!stale?o.st:shut?'O':(r.work[d]?'W':r.req[d]?'R':'O'));
         const away=x=>x==='S'||x==='V';
         // a run picked on View Schedule (override run: the run's id, or '' for none) wins over the plan's pick
         const xr0=o&&typeof o.run==='string'?(RMp[o.run]||null):(r.run&&RMp[r.run[d]])||null,xr=xr0&&xr0.days[d]?xr0:null;
@@ -753,7 +775,7 @@ function make(ctx){
         else g=(r.grp&&r.grp[d])||(GM[r.p.workFor]?r.p.workFor:defGroup(DEPS.includes(r.p.workFor)?r.p.workFor:(r.p.depot||'KEL'),r.p,t,ST,WN));
         // a run moved to another group in Settings takes its driver with it (unless the group was picked by hand)
         if(xr&&role==='drive'&&GM[xr.g]&&!(o&&GM[o.grp]))g=xr.g;
-        return {d,st,o,base:r.work[d],t,u:'',role,grp:g,ty:needType(r.p,g,d,r.grp&&r.grp[d]===g&&r.seat?r.seat[d]:'',ST),
+        return {d,st,o,hol:H[d],holOff:shut&&!!r.work[d]&&st==='O',base:r.work[d]&&!shut,t,u:'',role,grp:g,ty:needType(r.p,g,d,r.grp&&r.grp[d]===g&&r.seat?r.seat[d]:'',ST),
           note:(o&&o.note)||'',cover:cs?(o&&away(o.st)&&away(cs)&&o.cover)||'':stale?'':(o&&o.cover)||'',cal:cs?e:null,
           run:xr&&g===xr.g&&role==='drive'?xr:null};
       });
@@ -1189,11 +1211,11 @@ function make(ctx){
   function readRules(text){return String(text||'').split(/\n+/).map(l=>l.trim()).filter(Boolean).map(line=>Object.assign({line},readRule(line)))}
 
   return {cfg,people,units:unitsAll,agOf,daysFor,stdCfg,stdOn,typedAll,crulesOf,crOf,fRulesOf,cleanRule,ruleText,readRule,readRules,ruleEnded,forWeek,dispDay,
-    kenP,kenLock,shP,shLock,activeRules,whoOk,ruleP,seatsEff,winEff,dispEff,pRulesEff,runsEff,defGroup,needType,
+    kenP,kenLock,shP,shLock,activeRules,whoOk,ruleP,seatsEff,winEff,dispEff,pRulesEff,runsEff,defGroup,needType,hols,holDesks,
     base,snapOf,replan,planDays,trucks,cal};
 }
 
-const API={version:'2026-12-18.1',DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
+const API={version:'2026-12-22.1',holsOf,holWk,DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
   DEF_SEATS,DEF_WIN,DSLOTS,DEF_DISP,DEF_RUNS,DEF_PRULES,SH_U,RULE_TYPES,has,ymd,parse,addD,sunOf,fmtT,shOf,dispOf,slotOf,seatsOf,winOf,
   seatTot,runsOf,runN,withRuns,seatsLessRuns,pRulesOf,palOf,inWin,svcList,svcOn,dLic,canDrive,effCls,seatCls,typesOf,altOf,wkIdx,wkType,fmtDate,MONS,CAL_T,calMapOf,make};
 root.NRVPlanner=API;

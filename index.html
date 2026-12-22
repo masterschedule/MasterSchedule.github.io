@@ -206,7 +206,7 @@
   function grp(g){var G=gv('GM');return G&&G[g]?G[g].full:g}
   function dayOf(w,d){var x=new Date(w+'T12:00:00');x.setDate(x.getDate()+Number(d));return x.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}
   var LBL={name:'name',days:'days per week',alt:'days (week 1 / week 2)',start:'start time',shift:'shift',unit:'truck',unit2:'backup truck',workFor:'main depot',workFor2:'secondary depot',off:'days off',agency:'agency',cls:'licence',dcls:'licence (driving)',active:'active',note:'note',depot:'truck parks at',kind:'role',az:'can drive AZ',type:'type',pallets:'pallets',
-    runs:'special runs',seats:'drivers needed',win:'start time windows',agMail:'agency emails',disp:'dispatch desks',xrules:'added rules',crules:'planner rules',prules:'truck size rules',stdOff:'standing rules switched off',stdEdit:'standing rule wording',agencies:'agency list',frules:'added planner rules',svc:'service dates',hos:'hours and rest limits'};
+    runs:'special runs',seats:'drivers needed',win:'start time windows',agMail:'agency emails',disp:'dispatch desks',xrules:'added rules',crules:'planner rules',prules:'truck size rules',stdOff:'standing rules switched off',stdEdit:'standing rule wording',agencies:'agency list',frules:'added planner rules',svc:'service dates',hos:'hours and rest limits',hol:'holidays'};
   var DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   function val(k,v){if(v==null||v==='')return '–';if(k==='svc'&&Array.isArray(v))return v.length?v.map(function(x){return x.from+(x.to!==x.from?' to '+x.to:'')+(x.note?' ('+x.note+')':'')}).join(', '):'none';if(k==='off'&&Array.isArray(v))return v.length?v.map(function(i){return DN[i]||i}).join(', '):'none';if(k==='start'&&typeof v==='number')return hour(v);
     if(Array.isArray(v))return v.join(' / ');if(typeof v==='boolean')return v?'yes':'no';if(typeof v==='object')return '…';return String(v)}
@@ -229,6 +229,15 @@
     A.forEach(function(x){if(kb.indexOf(key(x))<0)out.push('Removed planner rule: '+(X.ruleText(x)||'(a rule)'))});
     return out.length?out:['Planner rules changed'];
   }
+  // holidays (Calendar): the days marked, changed or removed
+  function holDiff(b,a){
+    var A=(b&&Array.isArray(b.hol))?b.hol:[],B=(a&&Array.isArray(a.hol))?a.hol:[];if(same(A,B))return null;
+    var t=function(x){return new Date(x.date+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+(x.name?' ('+x.name+')':'')+', '+(x.type==='closed'?'closed':'short-staffed')},
+      f=function(L,x){return L.filter(function(y){return y.date===x.date})[0]},out=[];
+    B.forEach(function(x){var o=f(A,x);if(!o)out.push('Holiday added: '+t(x));else if(!same(o,x))out.push('Holiday changed: '+t(x))});
+    A.forEach(function(x){if(!f(B,x))out.push('Holiday removed: '+t(x))});
+    return out.length?out:null;
+  }
   function describe(e){
     var a=e.after,b=e.before,id=e.id||'';
     if(e.col==='ov'){var p=id.split('_');return personName(p[1])+', '+dayOf(p[0],p[2])+': '+(e.op==='delete'?'back to the plan':cell(a))}
@@ -240,7 +249,7 @@
       dt=function(s){return new Date(s+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'})},
       sp=function(y){return y&&y.from?(CT[y.type]||'Time off')+' '+(y.from===y.to?dt(y.from):dt(y.from)+' – '+dt(y.to)):''};
       return 'Calendar: '+nm+', '+(e.op==='delete'?'removed '+sp(b):e.op==='add'?sp(a):sp(b)+' → '+sp(a))+(a&&a.note?' ('+a.note+')':'')}
-    if(e.col==='config'){var fr=ruleDiff(b,a),d3=diff(b,a,true).filter(function(k){return !(fr&&k===LBL.frules)}),out3=fr||[];
+    if(e.col==='config'){var fr=ruleDiff(b,a),hd=holDiff(b,a),d3=diff(b,a,true).filter(function(k){return !(fr&&k===LBL.frules)&&!(hd&&k===LBL.hol)}),out3=(fr||[]).concat(hd||[]);
       if(d3.length||!out3.length)out3=out3.concat('Settings: '+(d3.length?d3.join(', ')+' changed':'saved'));return out3.join('; ')}
     if(e.col==='access'){var out=[],RL={admins:'admin',editors:'can edit',viewers:'view only'},rl=function(o,v){var r='';['admins','editors','viewers'].forEach(function(k){if(((o&&o[k])||[]).indexOf(v)>=0)r=r||RL[k]});return r};
       var all={};['admins','editors','viewers'].forEach(function(k){((b&&b[k])||[]).concat((a&&a[k])||[]).forEach(function(v){all[v]=1})});
@@ -442,6 +451,11 @@ main:has(#v-roster:not([hidden])),main:has(#v-units:not([hidden])){max-width:non
 .issues li button{width:100%;text-align:left;border:0;background:transparent;padding:6px;border-radius:7px;font-size:14px;display:flex;gap:8px;align-items:baseline;min-height:36px}
 .issues li button:hover{background:var(--off)}
 .issues b{flex:none;width:2.6em;color:var(--mut)}
+.isn{margin:0;padding:10px 14px;font-weight:800}.isr{display:flex;flex-wrap:wrap;gap:0 6px;padding:0 6px 6px}.isf summary{padding:6px 8px;font-size:14px;font-weight:700;color:var(--mut)}.isf summary i{font-style:normal;font-weight:800;color:var(--ink)}.isf[open]{flex:1 0 100%}
+.wkrem{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:0 0 14px;padding:10px 14px;border:2px solid #d99000;border-radius:12px;background:var(--card);font-size:15px}.wkrem[hidden]{display:none}.wra{display:flex;flex-wrap:wrap;gap:6px}
+.hol{display:inline-block;max-width:100%;margin-top:3px;padding:1px 8px;border:0;border-radius:20px;background:light-dark(#ffe3b0,#5a3d00);color:light-dark(#5c3600,#ffdf9e);font:inherit;font-size:12px;font-weight:800;line-height:1.35;text-align:center;vertical-align:middle}
+button.hol{cursor:pointer}.dtitle .hol{font-size:14px;padding:3px 12px;margin:0 0 0 8px}
+.stb.s2{grid-template-columns:repeat(2,minmax(0,1fr))}.hot{border-collapse:collapse;width:100%;font-size:14px}.hot th{text-align:left;font-weight:600;padding:3px 8px 3px 0}.hot td{padding:3px 6px 3px 0}.hot input{width:76px;min-height:36px}
 .iv{flex:none;width:9px;height:9px;border-radius:50%;background:var(--bad);align-self:center}
 .iv.warn{background:transparent;box-shadow:inset 0 0 0 2px var(--bad)}.iv.info{background:var(--mut)}
 .scroll{overflow-x:auto}
@@ -869,6 +883,7 @@ p.clip.open{-webkit-line-clamp:unset;display:block}
 .dchips button{position:relative}
 .ddot{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;font-style:normal;font-size:11px;font-weight:800;line-height:18px;text-align:center;color:#fff;box-shadow:0 0 0 2px var(--bg)}
 .ddot.bad{background:var(--bad)}
+.ddot.was{background:var(--mut)}
 .ddot.ok{background:var(--pro);min-width:10px;width:10px;height:10px;top:-3px;right:-3px;padding:0}
 /* Week At A Glance: working cells tinted in their depot's colour; asked-off days clearly hatched */
 .c.st-W.g-KEL{background:color-mix(in srgb,var(--kel) 13%,var(--card));border-left:4px solid var(--kel)}
@@ -1049,6 +1064,7 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
 .cd{grid-row:1/-1;display:flex;justify-content:center;align-items:flex-start;padding-top:4px;border-right:1px solid var(--line)}
 .cd:nth-child(7){border-right:0}
 .calg.ed .cd{cursor:pointer}
+.cd.hd{background:light-dark(#fff6e3,#2e2410)}.cd .hol{margin:3px 4px 0 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;padding:1px 7px}
 .cd.out{background:color-mix(in srgb,var(--bg) 70%,var(--card))}.cd.out .cdn{color:var(--mut);font-weight:600}
 .cd.sel{background:color-mix(in srgb,var(--d4) 18%,var(--card))}
 .cdn{min-width:28px;height:26px;padding:0 7px;border:0;border-radius:999px;background:transparent;font-size:13px;font-weight:800}
@@ -1086,6 +1102,7 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
   .cdn{min-width:22px;height:22px;padding:0 4px;font-size:12px}
   .ce{height:18px;margin:0 1px;padding:0 3px;border-radius:4px;font-size:10.5px;line-height:18px}
   .ce small{display:none}
+  .cd .hol,.grid thead th .hol{display:block;flex:none;width:10px;height:10px;padding:0;margin:6px 0 0 1px;border-radius:50%;font-size:0;background:#d99000}.grid thead th .hol{margin:3px auto 0}
   .cmore{margin:0 1px;padding:0 2px;font-size:10.5px}
 }
 </style>
@@ -1127,6 +1144,7 @@ select.ss:has(option[value="0"]:checked):hover,select.ss:has(option[value="0"]:c
   </div>
 </header>
 <main>
+  <div id="wkrem" class="wkrem" role="status" hidden></div>
   <section id="v-view">
     <div class="dchips" id="dchips"></div>
     <div id="board"></div>
@@ -1283,6 +1301,10 @@ const palOf=u=>u&&u.type==='S'?(Number(u.pallets)||0):0;
 // service dates on a unit (Units): svc = [{from, to, note}], YYYY-MM-DD, both days included. The entry on a date, or null
 const svcList=u=>u&&Array.isArray(u.svc)?u.svc.filter(x=>x&&x.from&&x.to&&x.from<=x.to):[];
 const svcOn=(u,ds)=>ds?svcList(u).find(x=>x.from<=ds&&ds<=x.to)||null:null;
+// holidays (Calendar, + Holiday): config.hol = [{date, name, type}]. closed = no one is planned and nothing is needed;
+// short = the day has its own numbers: seats {group: {AZ, DZ}}, desks {desk: n}, runs false = no special runs.
+const holsOf=cfg=>{const a=(cfg||{}).hol;return Array.isArray(a)?a.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.date||'')&&(x.type==='closed'||x.type==='short')):[]};
+const holWk=(cfg,week)=>{if(!week)return z7(null);const L=holsOf(cfg);return DAYS.map((_,d)=>{const s=ymd(addD(parse(week),d));return L.find(x=>x.date===s)||null})};
 const inWin=(w,t)=>w[0]<=w[1]?t>=w[0]&&t<=w[1]:(t>=w[0]||t<=w[1]);
 
 /* ---------- people ---------- */
@@ -1459,13 +1481,24 @@ function make(ctx){
     return q||p;
   }
   // seats, start windows, desks, runs and truck size rules with the standing and added rules on top
-  function seatsEff(week){const st=seatsOf(cfg);for(const x of activeRules(week))if(x.type==='seatsMin'||x.type==='seatsMax')for(const d of x.days){const v=st[x.g][x.c][d];st[x.g][x.c][d]=x.type==='seatsMin'?Math.max(v,x.n):Math.min(v,x.n)}return st}
+  // noHol: as if no day were a holiday
+  const hols=week=>holWk(cfg,week);
+  function holSeats(st,week){
+    const H=hols(week);if(!H.some(Boolean))return st;
+    const num=(v,n)=>has(v)?Math.max(0,Number(v)||0):n,m={};
+    for(const k in st){m[k]={};for(const c of CLS2)m[k][c]=st[k][c].map((n,d)=>{const h=H[d];return !h?n:h.type==='closed'?0:num(((h.seats||{})[k]||{})[c],n)})}
+    return m;
+  }
+  function holDesks(dd,week){const H=hols(week);return dd.map((m,d)=>{const h=H[d];if(!h)return m;const o={};for(const k in m)o[k]=h.type==='closed'?0:h.desks&&has(h.desks[k])?Math.max(0,Number(h.desks[k])||0):m[k];return o})}
+  function seatsEff(week,noHol){const st=seatsRaw(week);return noHol?st:holSeats(st,week)}
+  function seatsRaw(week){const st=seatsOf(cfg);for(const x of activeRules(week))if(x.type==='seatsMin'||x.type==='seatsMax')for(const d of x.days){const v=st[x.g][x.c][d];st[x.g][x.c][d]=x.type==='seatsMin'?Math.max(v,x.n):Math.min(v,x.n)}return st}
   function winEff(week){const w=winOf(cfg);for(const x of activeRules(week))if(x.type==='window')w[x.g]=[x.from,x.to];return w}
   function dispEff(week){const m=dispOf(cfg);if(!stdOn('desks'))for(const k in m)m[k]=0;for(const x of activeRules(week))if(x.type==='desks'&&!x.days)m[x.k]=x.n;return m}
   // desks day by day: desk rules for some days only on top
-  function dispDay(week){const b=dispEff(week),L=activeRules(week).filter(x=>x.type==='desks'&&x.days);return DAYS.map((_,d)=>{const m={...b};for(const x of L)if(x.days.includes(d))m[x.k]=x.n;return m})}
+  function dispDay(week,noHol){const b=dispEff(week),L=activeRules(week).filter(x=>x.type==='desks'&&x.days),dd=DAYS.map((_,d)=>{const m={...b};for(const x of L)if(x.days.includes(d))m[x.k]=x.n;return m});return noHol?dd:holDesks(dd,week)}
   const pRulesEff=week=>pRulesOf(cfg).concat(activeRules(week).filter(x=>x.type==='truckSize').map((x,i)=>({id:'cr'+i,g:x.g,n:x.n,min:x.min})));
-  const runsEff=()=>stdOn('runs')?runsOf(cfg):[];
+  const runsEff=(week,noHol)=>{const L=stdOn('runs')?runsOf(cfg):[],H=noHol?[]:hols(week);
+    return H.some(h=>h&&(h.type==='closed'||h.runs===false))?L.map(x=>({...x,days:x.days.map((on,d)=>on&&!(H[d]&&(H[d].type==='closed'||H[d].runs===false)))})):L};
 
   // group a person is put in when nothing else says (moved to a depot, older weeks)
   function defGroup(dep,p,t,st,W){
@@ -1497,8 +1530,11 @@ function make(ctx){
     // standing rules that can be switched off in Settings
     const WON=stdOn('windows'),MWON=stdOn('mainwork'),MOVE=stdOn('moveshort'),SG=stdOn('samegroup');
     const PT=stdOn('protruck'),NRV=stdOn('nrvdays'),KL=kenLock(),SHL=shLock(),notOwn=(u,r)=>(KL&&String(u.unit)==='OWN'&&r.p.id!==KL.id)||(SHL&&String(u.unit)===SH_U&&r.p.id!==SHL.id);
-    const runs=runsEff(),st=seatsLessRuns(K?K.st:seatsEff(week),runs),W=K?K.W:winEff(week),dnD=K?K.dnD:dispDay(week),RM=Object.fromEntries(runs.map(x=>[x.id,x]));
-    const R={},CM=opt&&opt.noCal?{}:calMapOf(cal,week);
+    const nc=!!(opt&&opt.noCal),HD=hols(week).map(h=>!!h&&h.type==='closed');// days closed for a holiday
+    const runs=runsEff(week,nc),st=seatsLessRuns(K?(nc?K.st0:K.st):seatsEff(week,nc),runs),W=K?K.W:winEff(week),dnD=K?(nc?K.dnD0:K.dnD):dispDay(week,nc),RM=Object.fromEntries(runs.map(x=>[x.id,x]));
+    const R={},CM=nc?{}:calMapOf(cal,week);
+    // a closed day is off for everyone and counts toward their week like a vacation day: it is not moved to another day
+    if(!nc&&HD.some(Boolean))for(const p of act){const a=CM[p.id]||(CM[p.id]=z7(null));HD.forEach((x,d)=>{if(x&&(!a[d]||a[d].type==='R'))a[d]={type:'H'}})}
     // with time off this week: the week planned without it, to see which of those days each person would have worked
     const W0=Object.keys(CM).length?base(week,{noCal:true,keep:K}):null;
     for(const p of act){
@@ -1510,7 +1546,7 @@ function make(ctx){
       R[p.id]={p,req,req0,work:req.map(x=>!x),days:Math.max(0,Math.min(daysFor(p,week),p._max??99)-gone),grp:z7(''),seat:z7(''),run:z7(''),moved:[],short:[]};
       if(K){
         const r=R[p.id],row=K.rows[p.id];r.kept=!!row&&!K.fresh.has(p.id);
-        if(r.kept)r.days=Math.max(0,(Number(row.days)||0)-cw.filter((e,d)=>e&&e.type!=='R'&&!hd(r,d)&&row.work[d]).length);
+        if(r.kept)r.days=Math.max(0,(Number(row.days)||0)-cw.filter((e,d)=>e&&e.type!=='R'&&(!hd(r,d)||(e.type==='H'&&!he(r,d).w))&&row.work[d]).length);
         for(let d=0;d<7;d++)if(hd(r,d)){const e=he(r,d);r.work[d]=!!e.w;r.req[d]=!e.w;if(row&&Array.isArray(row.req))r.req0[d]=!!row.req[d];
           if(e.w&&e.drive&&!e.away){r.grp[d]=e.grp||'';r.seat[d]=e.seat||'';r.run[d]=e.run||''}}
       }
@@ -1858,13 +1894,16 @@ function make(ctx){
     const kind=ids.size?'p':G.size?'g':'d',old=snap.rows||{},PM=Object.fromEntries(people.map(p=>[p.id,p]));
     const none={w:false,drive:false},eff=(id,d)=>(cells[id]&&cells[id][d])||none;
     const has1=snap.seats||snap.need,s0=has1?seatsOf({seats:snap.seats,need:snap.need,proAz:snap.proAz}):seatsEff(week),s1=seatsEff(week);
-    const st={};for(const g of GRPS){st[g.k]={};for(const c of CLS2)st[g.k][c]=DAYS.map((_,d)=>d>=from&&(kind==='g'?G.has(g.k):kind==='d'&&D.has(d))?s1[g.k][c][d]:s0[g.k][c][d])}
+    const HD=hols(week).map(h=>!!h&&h.type==='closed'),raw=seatsEff(week,true);
+    const stS={};for(const g of GRPS){stS[g.k]={};for(const c of CLS2)stS[g.k][c]=DAYS.map((_,d)=>d>=from&&(kind==='g'?G.has(g.k):kind==='d'&&D.has(d))?s1[g.k][c][d]:s0[g.k][c][d])}
+    // holidays count on every day of the plan; days that are not planned again keep their own numbers in the saved week
+    const st=holSeats(stS,week),st0={};for(const g of GRPS){st0[g.k]={};for(const c of CLS2)st0[g.k][c]=stS[g.k][c].map((n,d)=>HD[d]?raw[g.k][c][d]:n)}
     const W=snap.win?winOf({win:snap.win}):winEff(week),W1=winEff(week);if(kind==='g')for(const k of G)W[k]=W1[k];
     const d0=Array.isArray(snap.dispD)&&snap.dispD.length===7?snap.dispD.map(m=>dispOf({disp:m})):snap.disp?DAYS.map(()=>dispOf({disp:snap.disp})):dispDay(week),d1=dispDay(week);
     const dnD=d0.map((m,d)=>kind==='d'&&d>=from&&D.has(d)?d1[d]:m);
     // a group's own drivers (on it at least one of the days that may change), and drivers short of their week
     const mem={};for(const id in old){const c=DAYS.map((_,d)=>eff(id,d));
-      mem[id]=c.some((x,d)=>d>=from&&x.w&&x.drive&&G.has(x.grp))?1:c.filter(x=>x.w).length<(Number(old[id].days)||0)?1:0}
+      mem[id]=c.some((x,d)=>d>=from&&x.w&&x.drive&&G.has(x.grp))?1:c.filter((x,d)=>x.w||(HD[d]&&old[id].work[d])).length<(Number(old[id].days)||0)?1:0}
     const held=(id,d)=>{
       if(d<from)return true;const c=eff(id,d);if(c.hand)return true;
       if(kind==='p')return !ids.has(id);
@@ -1873,7 +1912,7 @@ function make(ctx){
       if(!PM[id]||PM[id].kind==='dispatcher'||!mem[id])return true;
       return !!c.w&&!(c.drive&&G.has(c.grp));
     };
-    const R=base(week,{keep:{rows:old,fresh:ids,held,eff,st,W,dnD,scope:g=>kind!=='g'||G.has(g)}}),rows={};
+    const R=base(week,{keep:{rows:old,fresh:ids,held,eff,st,st0,W,dnD:holDesks(dnD,week),dnD0:dnD,scope:g=>kind!=='g'||G.has(g)}}),rows={};
     for(const id in old)rows[id]=old[id];
     for(const [id,r] of Object.entries(R)){
       const o=old[id],a=o&&!ids.has(id);if(!o&&!ids.has(id))continue;
@@ -1889,7 +1928,7 @@ function make(ctx){
       delete row.tD;if(tD)row.tD=tD;
       rows[id]=row;
     }
-    const out={...snap,week,updated:now(),rows,seats:st,win:W};
+    const out={...snap,week,updated:now(),rows,seats:stS,win:W};
     delete out.need;delete out.proAz;delete out.dsdAz;
     if(dnD.some(m=>JSON.stringify(m)!==JSON.stringify(dnD[0])))out.dispD=dnD;else{delete out.dispD;out.disp=dnD[0]}
     return out;
@@ -1905,14 +1944,15 @@ function make(ctx){
     // seats and start windows this week was made with (created weeks keep their own)
     const tc=snap&&(snap.seats||snap.need)?{seats:snap.seats,need:snap.need,proAz:snap.proAz}:undefined;
     // special runs always come from Settings, also for created weeks
-    const RN=runsEff(),RMp=Object.fromEntries(RN.map(x=>[x.id,x]));
-    const ST0=tc?seatsOf(tc):seatsEff(week),ST=withRuns(ST0,RN),WN=snap&&snap.win?winOf({win:snap.win}):winEff(week);
+    const H=hols(week),RN=runsEff(week),RMp=Object.fromEntries(RN.map(x=>[x.id,x]));
+    const ST0=tc?holSeats(seatsOf(tc),week):seatsEff(week),ST=withRuns(ST0,RN),WN=snap&&snap.win?winOf({win:snap.win}):winEff(week);
     for(const r of all){
       r.cells=DAYS.map((_,d)=>{
         const o=ov[r.p.id+'_'+d]||null,e=CM[r.p.id]?CM[r.p.id][d]:null;
         const stale=!!(o&&o.cal&&o.st===o.calSt&&!(e&&e.id===o.cal));// kept the status of an entry that is gone
         const cs=e&&(stale||!handWins(o,e))?e.type:'';
-        const st=cs||(o&&o.st&&!stale?o.st:(r.work[d]?'W':r.req[d]?'R':'O'));
+        // closed for a holiday: the plan is off that day, a change made by hand still counts
+        const shut=!!(H[d]&&H[d].type==='closed'),st=cs||(o&&o.st&&!stale?o.st:shut?'O':(r.work[d]?'W':r.req[d]?'R':'O'));
         const away=x=>x==='S'||x==='V';
         // a run picked on View Schedule (override run: the run's id, or '' for none) wins over the plan's pick
         const xr0=o&&typeof o.run==='string'?(RMp[o.run]||null):(r.run&&RMp[r.run[d]])||null,xr=xr0&&xr0.days[d]?xr0:null;
@@ -1925,7 +1965,7 @@ function make(ctx){
         else g=(r.grp&&r.grp[d])||(GM[r.p.workFor]?r.p.workFor:defGroup(DEPS.includes(r.p.workFor)?r.p.workFor:(r.p.depot||'KEL'),r.p,t,ST,WN));
         // a run moved to another group in Settings takes its driver with it (unless the group was picked by hand)
         if(xr&&role==='drive'&&GM[xr.g]&&!(o&&GM[o.grp]))g=xr.g;
-        return {d,st,o,base:r.work[d],t,u:'',role,grp:g,ty:needType(r.p,g,d,r.grp&&r.grp[d]===g&&r.seat?r.seat[d]:'',ST),
+        return {d,st,o,hol:H[d],holOff:shut&&!!r.work[d]&&st==='O',base:r.work[d]&&!shut,t,u:'',role,grp:g,ty:needType(r.p,g,d,r.grp&&r.grp[d]===g&&r.seat?r.seat[d]:'',ST),
           note:(o&&o.note)||'',cover:cs?(o&&away(o.st)&&away(cs)&&o.cover)||'':stale?'':(o&&o.cover)||'',cal:cs?e:null,
           run:xr&&g===xr.g&&role==='drive'?xr:null};
       });
@@ -2361,11 +2401,11 @@ function make(ctx){
   function readRules(text){return String(text||'').split(/\n+/).map(l=>l.trim()).filter(Boolean).map(line=>Object.assign({line},readRule(line)))}
 
   return {cfg,people,units:unitsAll,agOf,daysFor,stdCfg,stdOn,typedAll,crulesOf,crOf,fRulesOf,cleanRule,ruleText,readRule,readRules,ruleEnded,forWeek,dispDay,
-    kenP,kenLock,shP,shLock,activeRules,whoOk,ruleP,seatsEff,winEff,dispEff,pRulesEff,runsEff,defGroup,needType,
+    kenP,kenLock,shP,shLock,activeRules,whoOk,ruleP,seatsEff,winEff,dispEff,pRulesEff,runsEff,defGroup,needType,hols,holDesks,
     base,snapOf,replan,planDays,trucks,cal};
 }
 
-const API={version:'2026-12-18.1',DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
+const API={version:'2026-12-22.1',holsOf,holWk,DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
   DEF_SEATS,DEF_WIN,DSLOTS,DEF_DISP,DEF_RUNS,DEF_PRULES,SH_U,RULE_TYPES,has,ymd,parse,addD,sunOf,fmtT,shOf,dispOf,slotOf,seatsOf,winOf,
   seatTot,runsOf,runN,withRuns,seatsLessRuns,pRulesOf,palOf,inWin,svcList,svcOn,dLic,canDrive,effCls,seatCls,typesOf,altOf,wkIdx,wkType,fmtDate,MONS,CAL_T,calMapOf,make};
 root.NRVPlanner=API;
@@ -2498,6 +2538,8 @@ function kenLock(){return PX().kenLock()}
 function shP(){return PX().shP()}
 function shLock(){return PX().shLock()}
 function whoOk(p,w){return PX().whoOk(p,w)}
+const holOn=s=>PL.holsOf(S.cfg).find(x=>x.date===s)||null;// the holiday on a date, or null
+const holTxt=h=>(h.name||'Holiday')+(h.type==='closed'?' · closed':' · short-staffed');
 function seatsEff(){return PX().seatsEff()}
 function winEff(){return PX().winEff()}
 function dispEff(w){return PX().dispEff(w)}
@@ -2645,7 +2687,8 @@ function plan(lite){
         c.covered=!!(cr&&cr.cells[c.d].st==='W');
         if(c.base&&!c.covered)add(c.d,r,'bad',`${r.p.name} ${c.st==='S'?'is sick':'is on vacation'}: no cover yet`,true);
       }
-      if(c.st==='R'&&c.cal&&c.base)add(c.d,r,'warn',`${r.p.name} asked for this day off in the Calendar, but the created week has them working`);
+      if(c.holOff)away++;
+      if(c.st==='R'&&c.cal&&c.base)add(c.d,r,'bad',`${r.p.name} asked for this day off in the Calendar, but the created week has them working`);
       // dispatchers who drive follow their licence class (AZ, DZ or both), like drivers
       const ecl=effCls(r.p);
       if(c.nounit)add(c.d,r,'bad',`No free ${ecl==='AZ'?'tractor':ecl==='DZ'?'straight truck':'unit'} for ${r.p.name}`);
@@ -2715,7 +2758,7 @@ function plan(lite){
   // added rules: always works these days, never on the same day, never this truck, start time limits
   const live=c=>c.st!=='S'&&c.st!=='V';
   for(const x of AR){
-    if(x.type==='mustDays')for(const r of all){if(!whoOk(r.p,x.who))continue;for(const d of x.days){const c=r.cells[d];if(c.st!=='W'&&live(c))issues.push({d,pid:r.p.id,lv:'warn',txt:`${r.p.name} is off, but always works ${DAYF[d]}s (added rule)`})}}
+    if(x.type==='mustDays')for(const r of all){if(!whoOk(r.p,x.who))continue;for(const d of x.days){const c=r.cells[d];if(c.st!=='W'&&live(c)&&!(c.hol&&c.hol.type==='closed'))issues.push({d,pid:r.p.id,lv:'warn',txt:`${r.p.name} is off, but always works ${DAYF[d]}s (added rule)`})}}
     else if(x.type==='apart')for(let d=0;d<7;d++){const L=all.filter(r=>x.who.ids.includes(r.p.id)&&r.cells[d].st==='W');if(L.length>1)issues.push({d,pid:L[1].p.id,lv:'warn',txt:`${L.map(r=>r.p.name).join(' and ')} both work today, but never work on the same day (added rule)`})}
     else if(x.type==='notTruck')for(const r of all){if(!whoOk(r.p,x.who))continue;for(const c of r.cells)if(c.st==='W'&&c.role==='drive'&&String(c.u)===x.unit)issues.push({d:c.d,pid:r.p.id,lv:'warn',txt:`${r.p.name} is on ${x.unit}, but never drives it (added rule)`})}
     else if(x.type==='startRange')for(const r of all){if(!whoOk(r.p,x.who))continue;for(const c of r.cells)if(c.st==='W'&&((x.from!=null&&c.t<x.from)||(x.to!=null&&c.t>x.to)))issues.push({d:c.d,pid:r.p.id,lv:'warn',txt:`${r.p.name} starts at ${fmtT(c.t)}, but ${x.from!=null&&x.to!=null?'starts only between '+fmtT(x.from)+' and '+fmtT(x.to):x.from!=null?'never starts before '+fmtT(x.from):'never starts after '+fmtT(x.to)} (added rule)`})}
@@ -2724,7 +2767,7 @@ function plan(lite){
   // (a created week only counts last week when that one was created too: otherwise last week is only a guess)
   const prev=lite?null:lastWeek(),hp=prev&&(S.snaps[ymd(addD(parse(S.week),-7))]||!snap)?prev:null;if(prev){hosCheck(all,hp,add);streakCheck(all,hp,add)}
   // dispatch desks: the number on duty against Settings (Kelfield 1, Zenway morning 1, Zenway night 1), and desk rules for some days
-  const dnD=snap&&Array.isArray(snap.dispD)&&snap.dispD.length===7?snap.dispD.map(m=>dispOf({disp:m})):snap&&snap.disp?DAYS.map(()=>dispOf({disp:snap.disp})):PX().dispDay(S.week);
+  const dnD=X.holDesks(snap&&Array.isArray(snap.dispD)&&snap.dispD.length===7?snap.dispD.map(m=>dispOf({disp:m})):snap&&snap.disp?DAYS.map(()=>dispOf({disp:snap.disp})):X.dispDay(S.week,true),S.week);
   for(let d=0;d<7;d++){
     const dn=dnD[d],n={};DSLOTS.forEach(s=>n[s.k]=0);
     for(const r of all){const c=r.cells[d];if(r.p.kind==='dispatcher'&&c.st==='W'&&c.role==='dispatch'){const k=slotOf(c.dep,shOf(c.t));if(k)n[k]++}}
@@ -2741,7 +2784,7 @@ function plan(lite){
   for(let d=0;d<7;d++)for(const g of GRPS)for(const c of CLS2)if(gcc[d][g.k][c]>ST[g.k][c][d])issues.push({d,pid:'',lv:'info',txt:`${g.full}: ${gcc[d][g.k][c]} ${c} drivers, ${ST[g.k][c][d]} needed in Settings`});
   // special runs: each one needs a driver on its days
   const runOpen=DAYS.map((_,d)=>RN.filter(x=>x.days[d]&&!all.some(r=>{const c=r.cells[d];return c.st==='W'&&c.run===x})));
-  runOpen.forEach((L,d)=>L.forEach(x=>issues.push({d,pid:'',lv:'warn',txt:`${runLab(x)} (${GM[x.g].full} ${x.c}): no driver`})));
+  runOpen.forEach((L,d)=>L.forEach(x=>issues.push({d,pid:'',lv:'bad',txt:`${runLab(x)} (${GM[x.g].full} ${x.c}): no driver`})));
   const cov=DAYS.map((_,d)=>{
     const x={AM:0,PM:0,NT:0,T:new Set(),S:new Set(),sick:0,iss:0};
     for(const r of all){const c=r.cells[d];
@@ -2750,7 +2793,7 @@ function plan(lite){
     // the day's "to fix" list (opened from the count under the date on View Schedule): the day's urgent issues
     // (double booked trucks, no free truck, uncovered sick/vacation, short dispatch...), plus anyone driving that day with
     // no truck, plus anyone working that day who is booked more days this week than their regular week
-    x.fix=issues.filter(i=>i.d===d&&i.lv==='bad').map(i=>({pid:i.pid,txt:i.txt,cv:i.cv}));
+    x.fix=issues.filter(i=>i.d===d&&i.lv==='bad').map(i=>({pid:i.pid,txt:i.txt,cv:i.cv}));x.urg=x.fix.length;// urg: the count on Week At A Glance, the same as its list
     for(const r of all){const c=r.cells[d];if(c.st!=='W')continue;
       if(c.role==='drive'&&!c.u&&!c.nounit)x.fix.push({pid:r.p.id,txt:`${r.p.name} has no truck`});
       if(r.worked>r.days)x.fix.push({pid:r.p.id,txt:`${r.p.name} is booked ${r.worked} days this week, over their regular ${r.days}`});}
@@ -2758,7 +2801,7 @@ function plan(lite){
     return x;
   });
   issues.sort((a,b)=>(a.d<0?9:a.d)-(b.d<0?9:b.d)||({bad:0,warn:1,info:2}[a.lv]-{bad:0,warn:1,info:2}[b.lv]));
-  return {R,all,uses,UM,units,issues,cov,prev,hp,noU,SH:SHL?{id:SHL.id,name:SHL.name,away:[0,1,2,3,4,5,6].map(shAway)}:null,need:tg,seats:ST,win:WN,runs:RN,runOpen,disp:dnD[0],dispD:dnD,gcc,gc,nT:units.filter(u=>u.type==='T').length,nS:units.filter(u=>u.type==='S').length};
+  return {R,all,uses,UM,units,issues,hol:X.hols(S.week),cov,prev,hp,noU,SH:SHL?{id:SHL.id,name:SHL.name,away:[0,1,2,3,4,5,6].map(shAway)}:null,need:tg,seats:ST,win:WN,runs:RN,runOpen,disp:dnD[0],dispD:dnD,gcc,gc,nT:units.filter(u=>u.type==='T').length,nS:units.filter(u=>u.type==='S').length};
 }
 
 /* ---------- saving ----------
@@ -2872,6 +2915,7 @@ function weekLabel(){
   return a.getMonth()===b.getMonth()?`${MON[a.getMonth()]} ${a.getDate()} – ${b.getDate()}, ${b.getFullYear()}`
     :`${MON[a.getMonth()]} ${a.getDate()} – ${MON[b.getMonth()]} ${b.getDate()}, ${b.getFullYear()}`;
 }
+const pastDay=d=>dsOf(d)<ymd(new Date());// a day of the week on screen that is already past
 const todayIdx=()=>{const d=Math.round((new Date(today.getFullYear(),today.getMonth(),today.getDate())-parse(S.week))/864e5);return d>=0&&d<7?d:-1};
 function cellHtml(r,c){
   const P=S.P,cls=['c','st-'+c.st];
@@ -2890,7 +2934,7 @@ function cellHtml(r,c){
     if(c.cover&&P.R[c.cover])s+=`<span class="tg">Covers ${esc(P.R[c.cover].p.name.split(' ')[0])}</span>`;
   }else if(c.st==='S'||c.st==='V'){
     s=`<span class="sx">${STN[c.st]}</span>`+(c.covered?`<span class="sm2">Cover: ${esc(P.R[c.cover].p.name)}</span>`:c.base?'<span class="sm2"><b>Needs cover</b></span>':'');
-  }else s=`<span class="sx">${STN[c.st]}</span>`;
+  }else s=`<span class="sx">${c.st==='O'&&c.hol&&c.hol.type==='closed'?PHQ.matches?'–':'Closed':STN[c.st]}</span>`;
   if(c.st==='W'&&c.run)s+=`<span class="tg run">★ ${esc(c.run.note||'Special run')}</span>`;
   if(c.hosW)s+='<span class="tg hos">⚠ Rest</span>';
   if(c.str)s+=`<span class="tg str${c.str>6?' s7':''}">${c.str} days · ${c.str*12}h</span>`;
@@ -2923,7 +2967,7 @@ function renderWeek(){
     .concat([{k:'DS',t:'Dispatchers',s:'click a day to switch a dispatcher who drives (AZ or DZ) to driving',rows:P.all.filter(r=>r.p.kind==='dispatcher').sort(cmp)}]);
   let h=`<div class="scroll"><table class="grid"><thead><tr><th class="nm"><span class="nmh">Name ${rSortSel('rsort3')}</span></th>`;
   h+=DAYS.map((n,d)=>{const x=P.cov[d],on=x.AM+x.PM+x.NT;
-    return `<th class="${d===ti?'today':''}"><b>${n}</b>${dlab(d)}<span class="hc">${on} driving${x.sick?` · <em>${x.sick} away</em>`:''}</span>${x.iss?`<span class="hi">${x.iss} to fix</span>`:''}</th>`}).join('');
+    return `<th class="${d===ti?'today':''}"><b>${n}</b>${dlab(d)}<span class="hc">${on} driving${x.sick?` · <em>${x.sick} away</em>`:''}</span>${P.hol[d]?`<span class="hol" title="${esc(holTxt(P.hol[d]))}">${esc(holTxt(P.hol[d]))}</span>`:''}${x.urg&&!pastDay(d)?`<span class="hi">${x.urg} to fix</span>`:''}</th>`}).join('');
   h+='</tr></thead><tbody>';
   for(const g of groups){
     const rows=g.rows.filter(show);if(!rows.length)continue;
@@ -2937,11 +2981,37 @@ function renderWeek(){
   h+=foot.map(([l,f,lo])=>`<tr><th class="nm" scope="row">${l}</th>${DAYS.map((_,d)=>`<td class="${lo&&lo(d)?'lo':''}">${f(d)}</td>`).join('')}</tr>`).join('');
   h+='</tfoot></table></div>';
   $('grid').innerHTML=h;
-  const iss=P.issues,bad=iss.filter(i=>i.lv==='bad').length;
-  const open=$('iss').querySelector('details');const wasOpen=open?open.open:false;// starts closed so the grid is on screen
-  $('iss').innerHTML=iss.length?`<details class="issues${bad?'':' clear'}" ${wasOpen?'open':''}><summary>${bad?`${bad} to fix`:'Nothing urgent'}${iss.length-bad?` · ${iss.length-bad} to check`:''}</summary><ul>${iss.map(i=>`<li><button type="button" ${i.cv?`data-cv="${esc(i.pid)}" data-d="${i.d}"`:i.d>=0?`data-p="${esc(i.pid)}" data-d="${i.d}"`:`data-edit="${esc(i.pid)}"`}><span class="iv ${i.lv}"></span><b>${i.d>=0?DAYS[i.d]:'Week'}</b><span>${esc(i.txt)}${i.cv?' · <u>Find cover</u>':''}</span></button></li>`).join('')}</ul></details>`
-    :`<details class="issues clear"><summary>Nothing to fix this week</summary></details>`;
+  // today onward, urgent first (user asked, Dec 22 2026). Things to check, groups with more drivers than needed and days
+  // already past are folded away below, each on its own line. Lists stay open or closed across redraws.
+  const now=[],chk=[],more=[],old=[];
+  for(const i of P.issues)(i.d>=0&&pastDay(i.d)?old:i.lv==='bad'?now:i.lv==='warn'?chk:more).push(i);
+  const isOpen=k=>{const x=$('iss').querySelector(`details[data-f="${k}"]`);return x&&x.open?' open':''};
+  const line=i=>{const go=i.cv?`data-cv="${esc(i.pid)}" data-d="${i.d}"`:i.pid?i.d>=0?`data-p="${esc(i.pid)}" data-d="${i.d}"`:`data-edit="${esc(i.pid)}"`:`data-god="${i.d}" title="Open this day on View Schedule"`;
+    return `<li><button type="button" ${go}><span class="iv ${i.lv}"></span><b>${i.d>=0?DAYS[i.d]:'Week'}</b><span>${esc(i.txt)}${i.cv?' · <u>Find cover</u>':''}</span></button></li>`};
+  const fold=(k,t,L)=>L.length?`<details class="isf" data-f="${k}"${isOpen(k)}><summary>${t} <i>${L.length}</i></summary><ul>${L.map(line).join('')}</ul></details>`:'';
+  const past=ymd(addD(parse(S.week),6))<ymd(new Date());
+  $('iss').innerHTML=P.issues.length?`<div class="issues${now.length?'':' clear'}">${now.length?`<details data-f="now"${isOpen('now')}><summary>${now.length} to fix${past||todayIdx()<0?'':' from today on'}</summary><ul>${now.map(line).join('')}</ul></details>`:`<p class="isn">${past?'This week is over':'Nothing urgent'}</p>`}<div class="isr">${fold('chk','To check',chk)}${fold('more','More drivers than needed, and notes',more)}${fold('old','Days already past',old)}</div></div>`
+    :'<div class="issues clear"><p class="isn">Nothing to fix this week</p></div>';
 }
+
+$('iss').addEventListener('click',e=>{const t=e.target.closest('[data-god]');if(!t||Number(t.dataset.god)<0)return;S.day=Number(t.dataset.god);keepUi();location.hash='view'});
+
+/* ---------- weeks not created yet (user asked, Dec 22 2026) ----------
+   A line under the header while this week, next week, or a week before one already created is still a draft. */
+const REMK='nrv-wkrem';
+function wkRemind(){
+  const e=$('wkrem');if(!e)return;
+  const made=Object.keys(S.snaps).sort(),last=made[made.length-1]||'',nx=ymd(addD(parse(curWeek),7)),L=[];
+  if(S.local||S.wkOk)for(let w=curWeek,n=0;n<26&&(w<=nx||w<last);n++,w=ymd(addD(parse(w),7)))if(!S.snaps[w])L.push(w);
+  const key=ymd(new Date())+':'+L.join();let hid='';try{hid=localStorage.getItem(REMK)||''}catch(x){}
+  if(!L.length||hid===key){e.hidden=true;e.innerHTML='';return}
+  const days=Math.round((parse(L[0])-parse(ymd(new Date())))/864e5),when=days>1?`starts in ${days} days`:days===1?'starts tomorrow':days===0?'starts today':'has already started';
+  e.hidden=false;
+  e.innerHTML=`<span><b>${esc(wkShort(L[0]))} is not created yet.</b> It ${when} and still changes whenever the Roster does.${L.length>1?` Also not created: ${L.slice(1).map(w=>esc(wkShort(w))).join(', ')}.`:''}</span><span class="wra">${S.week===L[0]?'':`<button type="button" class="btn sm" data-rgo="${L[0]}" title="Shows the draft of this week">Look at it</button>`}${canEdit()?`<button type="button" class="btn sm p" data-rmk="${L[0]}" title="Opens Create schedule for this week. Nothing is saved until you press Create there">Create it</button>`:''}<button type="button" class="btn sm" data-rhide="${esc(key)}" title="Hides this until tomorrow, on this computer">Hide for today</button></span>`;
+}
+$('wkrem').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.rgo)return setWeek(t.dataset.rgo);if(t.dataset.rmk)return openCreate(t.dataset.rmk);
+  if(t.dataset.rhide){try{localStorage.setItem(REMK,t.dataset.rhide)}catch(x){}wkRemind()}});
 
 /* ---------- view schedule (grouped by the depot each driver works for) ---------- */
 function dayData(d){
@@ -2967,10 +3037,10 @@ function lastWeek(){
 function renderDay(){
   const P=S.P,d=S.day,LW=lwDays();
   const lwTag=r=>has(LW[r.p.id])?`<span class="lw" title="${esc(`${r.p.name} worked ${LW[r.p.id]} day${LW[r.p.id]===1?'':'s'} last week`)}">LW ${LW[r.p.id]}</span>`:'';
-  $('dchips').innerHTML=DAYS.map((n,i)=>`<button type="button" data-day="${i}" aria-pressed="${i===d}" title="${P.cov[i].iss?P.cov[i].iss+' to fix':'Nothing to fix'}">${n}<small>${dlab(i)}</small><i class="ddot ${P.cov[i].iss?'bad':'ok'}" aria-label="${P.cov[i].iss?P.cov[i].iss+' to fix':'nothing to fix'}">${P.cov[i].iss||''}</i></button>`).join('');
+  $('dchips').innerHTML=DAYS.map((n,i)=>`<button type="button" data-day="${i}" aria-pressed="${i===d}" title="${P.cov[i].iss?P.cov[i].iss+' to fix':'Nothing to fix'}">${n}<small>${dlab(i)}</small><i class="ddot ${P.cov[i].iss?pastDay(i)?'was':'bad':'ok'}" aria-label="${P.cov[i].iss?P.cov[i].iss+' to fix':'nothing to fix'}">${P.cov[i].iss||''}</i></button>`).join('');
   if(!P.all.length){$('board').innerHTML=`<div class="empty"><p>${S.ready.p||S.local?'No one on the roster yet.':'Loading the schedule…'}</p></div>`;return}
   const {cols,disp,away}=dayData(d),x=P.cov[d],Wn=P.win;
-  let h=`<div class="dtitle"><div><h2>${DAYF[d]}, ${dlab(d)}</h2><div class="hint">${x.AM+x.PM+x.NT} driving · ${x.T.size} tractors · ${x.S.size} straight trucks${x.iss?` · <details class="fixd" id="fixd" ${S.fixOpen?'open':''}><summary>${x.iss} to fix</summary><ul>${x.fix.map(i=>`<li>${i.cv?`<button type="button" data-cv="${esc(i.pid)}" data-d="${d}" title="Shows who can take this shift">${esc(i.txt)} · <u>Find cover</u></button>`:i.pid?`<button type="button" data-p="${esc(i.pid)}" data-d="${d}" title="Open this driver">${esc(i.txt)}</button>`:`<span>${esc(i.txt)}</span>`}</li>`).join('')}</ul></details>`:''}</div></div></div>`;
+  let h=`<div class="dtitle"><div><h2>${DAYF[d]}, ${dlab(d)}${P.hol[d]?` <button type="button" class="hol" data-holo="${dsOf(d)}" title="Open this holiday">${esc(holTxt(P.hol[d]))}</button>`:''}</h2><div class="hint">${x.AM+x.PM+x.NT} driving · ${x.T.size} tractors · ${x.S.size} straight trucks${x.iss?` · <details class="fixd" id="fixd" ${S.fixOpen?'open':''}><summary>${x.iss} to fix</summary><ul>${x.fix.map(i=>`<li>${i.cv?`<button type="button" data-cv="${esc(i.pid)}" data-d="${d}" title="Shows who can take this shift">${esc(i.txt)} · <u>Find cover</u></button>`:i.pid?`<button type="button" data-p="${esc(i.pid)}" data-d="${d}" title="Open this driver">${esc(i.txt)}</button>`:`<span>${esc(i.txt)}</span>`}</li>`).join('')}</ul></details>`:''}</div></div></div>`;
   const dg={};for(const {r,c} of disp)(dg[c.dep]??=[]).push({r,c});
   const dd=DISP_DEPS.concat(Object.keys(dg).filter(k=>!DISP_DEPS.includes(k)));
   // dispatchers: one card per dispatch depot, shown under the Zenway card
@@ -3996,6 +4066,7 @@ function renderCal(){
   const ppl=calPeople(),cw=ppl.find(x=>x.k===S.calWho);if(S.calWho&&!cw)S.calWho='';
   let h=`<div class="calbar">
     <button class="btn p" type="button" id="caladd" title="Add vacation, sick or requested-off days for a person. You can also click a day, or drag across days.">+ Add time off</button>
+    <button class="btn" type="button" id="holadd" title="Mark a day closed or short-staffed. The planner and the warnings follow it.">+ Holiday</button>
     <button class="btn" type="button" id="caltd" title="Go to this month">Today</button>
     <span class="calnav"><button class="btn" type="button" data-cm="-1" aria-label="Previous month" title="Previous month">‹</button><button class="btn" type="button" data-cm="1" aria-label="Next month" title="Next month">›</button></span>
     <h2>${MONF[m-1]} ${y}</h2>
@@ -4016,7 +4087,7 @@ function renderCal(){
     const per=DAYS.map((_,d)=>it.filter(x=>x.s<=d&&d<=x.t).length);
     const lim=per.some(n=>n>L)?L-1:L;
     h+=`<div class="cw">`+ds.map((s,d)=>{const x=parse(s),out=x.getMonth()!==m-1,isT=s===tdy;
-      return `<div class="cd${out?' out':''}${isT?' tdy':''}" data-date="${s}" style="grid-column:${d+1}"><button type="button" class="cdn" data-goday="${s}" title="Open View Schedule for ${DAYF[d]}, ${fmtMD(s)}" aria-label="${DAYF[d]}, ${fmtMD(s)}${isT?', today':''}: open View Schedule">${x.getDate()===1?MON[x.getMonth()]+' 1':x.getDate()}</button></div>`}).join('');
+      const ho=holOn(s);return `<div class="cd${out?' out':''}${isT?' tdy':''}${ho?' hd':''}" data-date="${s}" style="grid-column:${d+1}"><button type="button" class="cdn" data-goday="${s}" title="Open View Schedule for ${DAYF[d]}, ${fmtMD(s)}" aria-label="${DAYF[d]}, ${fmtMD(s)}${isT?', today':''}: open View Schedule">${x.getDate()===1?MON[x.getMonth()]+' 1':x.getDate()}</button>${ho?`<button type="button" class="hol" data-holo="${s}" title="${esc(holTxt(ho))}">${esc(holTxt(ho))}</button>`:''}</div>`}).join('');
     for(const x of it){if(x.k>=lim)continue;const e=x.e,n=calLen(e.from,e.to),nm=calName(e),cl=e.from<ds[0],cr=e.to>ds[6];
       const tip=`${nm} · ${CALN[e.type]} · ${calSpan(e.from,e.to)}${n>1?' ('+n+' days)':''}${e.note?' · '+e.note:''}`;
       h+=`<button type="button" class="ce t-${e.type}${cl?' cl':''}${cr?' cr':''}" data-cal="${esc(e.id)}" style="grid-column:${x.s+1}/${x.t+2};grid-row:${x.k+2}" title="${esc(tip)}" aria-label="${esc(tip)}">${esc(nm)}${x.t>x.s||!cl?`<small>${CALS[e.type]}</small>`:''}</button>`}
@@ -4027,6 +4098,81 @@ function renderCal(){
   h+=`</div>`;
   host.innerHTML=h;
 }
+/* ---------- holidays (user asked, Dec 22 2026) ----------
+   config.hol = [{date, name, type closed|short, seats, desks, runs}]; src/planner.js (holWk, holSeats) plans around them.
+   Nothing in a created week is rewritten: a closed day shows its planned people as off, and they come back when the
+   holiday is removed. People put on by hand stay on. */
+// Ontario public holidays, to pick from. None is marked until someone picks it.
+function ontHols(y){
+  const nth=(m,wd,n)=>{const f=new Date(y,m,1);return new Date(y,m,1+((wd-f.getDay()+7)%7)+(n-1)*7)};
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),q=h+l-7*m+114;
+  const vic=new Date(y,4,24);vic.setDate(24-((vic.getDay()+6)%7));
+  return [['New Year\'s Day',new Date(y,0,1)],['Family Day',nth(1,1,3)],['Good Friday',addD(new Date(y,Math.floor(q/31)-1,q%31+1),-2)],['Victoria Day',vic],['Canada Day',new Date(y,6,1)],['Labour Day',nth(8,1,1)],['Thanksgiving',nth(9,1,2)],['Christmas Day',new Date(y,11,25)],['Boxing Day',new Date(y,11,26)]].map(([name,x])=>({name,date:ymd(x)}));
+}
+function openHol(h){
+  const ro=!canEdit(),dis=ro?' disabled':'',tdy=ymd(new Date()),y=new Date().getFullYear();
+  const up=ontHols(y).concat(ontHols(y+1)).filter(x=>x.date>=tdy&&!holOn(x.date)).slice(0,9);
+  const nb=(k,a,l)=>`<input type="number" inputmode="numeric" min="0" max="${SEAT_MAX}" data-hn="${k}" ${a} aria-label="${esc(l)}"${dis}>`;
+  openDlg(`<div class="dh"><h2>${h?'Holiday':'Mark a holiday'}</h2><p>Mark a day once, and Create schedule, Update Week and the warnings follow it.</p></div>
+    <div class="dbd">
+      ${h||ro?'':`<label>Pick one<select id="ho-q"><option value="">Another day</option>${up.map(x=>`<option value="${x.date}">${esc(x.name)}, ${esc(calSpan(x.date,x.date))}${x.date.slice(0,4)!==String(y)?', '+x.date.slice(0,4):''}</option>`).join('')}</select></label>`}
+      <div class="f2"><label>Day<input type="date" id="ho-d" value="${esc(h?h.date:'')}"${dis}></label><label>Name<input id="ho-n" maxlength="40" value="${esc(h&&h.name||'')}" placeholder="Example: Christmas Day"${dis}></label></div>
+      <fieldset${dis}><legend>That day is</legend><div class="stb s2"><label><input type="radio" name="ho-t" value="closed" ${h&&h.type==='short'?'':'checked'}><span>Closed</span></label><label><input type="radio" name="ho-t" value="short" ${h&&h.type==='short'?'checked':''}><span>Short-staffed</span></label></div></fieldset>
+      <div id="ho-s" hidden><p class="hint">How many are needed that day. The boxes start with the usual numbers from Settings.</p>
+        <table class="hot"><thead><tr><th>Drivers</th><th>AZ</th><th>DZ</th></tr></thead><tbody>${GRPS.map(g=>`<tr><th scope="row">${esc(g.full)}</th>${CLS2.map(c=>`<td>${gCls(g.k).includes(c)?nb('s',`data-g="${g.k}" data-c="${c}"`,g.full+' '+c+' drivers'):'–'}</td>`).join('')}</tr>`).join('')}
+        ${DSLOTS.map(s=>`<tr><th scope="row">${esc(s.n)}</th><td colspan="2">${nb('d',`data-s="${s.k}"`,s.n+' dispatchers')}</td></tr>`).join('')}</tbody></table>
+        <label class="chk"><input type="checkbox" id="ho-r" ${h&&h.runs===false?'':'checked'}${dis}><span>Special runs go out that day</span></label></div>
+      <div class="clsum" id="ho-sum" aria-live="polite"></div>
+    </div>
+    <div class="dft">${h&&!ro?'<button class="btn dg" type="button" id="ho-del">Remove</button>':''}<span class="sp"></span><button class="btn" type="button" data-x="close">${ro?'Close':'Cancel'}</button>${ro?'':'<button class="btn p" type="submit">Save</button>'}</div>`,async()=>{
+    if(ro)return true;
+    const x=read();if(!dOk(x.date)){toast('Pick the day first');$('ho-d').focus();return false}
+    const L=PL.holsOf(S.cfg).filter(o=>o.date!==x.date&&!(h&&o.date===h.date)).concat(x).sort((a,b)=>a.date.localeCompare(b.date));
+    if(!await saveHol(L,`${x.name||'Holiday'}, ${calSpan(x.date,x.date)}: ${x.type==='closed'?'closed':'short-staffed'}. Press Undo to take it back.`))return false;
+    if(S.view==='cal'&&x.date.slice(0,7)!==S.calM){S.calM=x.date.slice(0,7);render()}
+    return true;
+  });
+  const type=()=>(df.querySelector('input[name=ho-t]:checked')||{}).value||'closed';
+  const read=()=>{
+    const x={date:$('ho-d').value,name:$('ho-n').value.trim().replace(/\s+/g,' ').slice(0,40),type:type()};
+    if(x.type==='short'){x.seats={};x.desks={};x.runs=$('ho-r').checked;
+      const v=i=>Math.max(0,Math.min(SEAT_MAX,Math.round(Number(i.value)||0)));
+      df.querySelectorAll('[data-hn=s]').forEach(i=>{(x.seats[i.dataset.g]??={})[i.dataset.c]=v(i)});
+      df.querySelectorAll('[data-hn=d]').forEach(i=>{x.desks[i.dataset.s]=v(i)})}
+    return x};
+  // the numbers: this holiday's own, or the usual ones for that day of the week
+  const fill=()=>{const s=$('ho-d').value,own=h&&h.type==='short'?h:{};if(!dOk(s))return;const d=parse(s).getDay(),w=ymd(sunOf(parse(s))),st=PX().seatsEff(w,true),dd=PX().dispDay(w,true)[d];
+    df.querySelectorAll('[data-hn=s]').forEach(i=>{const o=((own.seats||{})[i.dataset.g]||{})[i.dataset.c];i.value=has(o)?o:st[i.dataset.g][i.dataset.c][d]});
+    df.querySelectorAll('[data-hn=d]').forEach(i=>{const o=(own.desks||{})[i.dataset.s];i.value=has(o)?o:dd[i.dataset.s]})};
+  const sum=()=>{
+    const s=$('ho-d').value,t=type(),o=$('ho-sum');$('ho-s').hidden=t!=='short';if(!dOk(s)){o.innerHTML='';return}
+    const w=ymd(sunOf(parse(s))),d=parse(s).getDay(),sn=S.snaps[w],out=[],ex=holOn(s);
+    if(ex&&!(h&&h.date===s))out.push(`Replaces ${esc(holTxt(ex))}, already marked on this day.`);
+    if(!sn)out.push(t==='closed'?'This week is not created yet. No one is planned that day, and it counts toward their week, so the day is not moved to another one.':'This week is not created yet, so it is planned with these numbers.');
+    else if(t==='closed'){
+      const hand=w===S.week?S.ov:null,on=Object.entries(sn.rows).filter(([id,r])=>Array.isArray(r.work)&&r.work[d]&&S.people.some(p=>p.id===id&&p.active!==false));
+      if(hand){const by=on.filter(([id])=>!(hand[id+'_'+d]&&hand[id+'_'+d].st)).length,kp=S.people.filter(p=>hand[p.id+'_'+d]&&hand[p.id+'_'+d].st==='W').map(p=>p.name);
+        out.push(`${by} ${by===1?'person':'people'} planned that day will show as off. They come back if you remove the holiday.`);
+        if(kp.length)out.push(`Changed by hand, so still working: ${kp.map(esc).join(', ')}. Take them off on View Schedule if they are not needed.`)}
+      else out.push('This week is already created. People planned that day will show as off, except those put on by hand. They come back if you remove the holiday.')}
+    else out.push('This week is already created. The warnings follow these numbers, but no one is moved. To plan the day again with them, open that week, press Update Week and pick this day.');
+    o.innerHTML=out.map(x=>`<p>${x}</p>`).join('')};
+  if($('ho-q'))$('ho-q').addEventListener('change',e=>{const x=up.find(y=>y.date===e.target.value);if(x){$('ho-d').value=x.date;$('ho-n').value=x.name}fill();sum()});
+  $('ho-d').addEventListener('change',()=>{fill();sum()});
+  df.querySelectorAll('input[name=ho-t]').forEach(i=>i.addEventListener('change',sum));
+  fill();sum();
+  const del=$('ho-del');
+  if(del)del.addEventListener('click',async()=>{
+    if(!del.dataset.arm){del.dataset.arm='1';del.textContent='Click again to remove';return}
+    dlg.close();await saveHol(PL.holsOf(S.cfg).filter(o=>o.date!==h.date),`${h.name||'Holiday'}, ${calSpan(h.date,h.date)} removed. Press Undo to put it back.`)});
+}
+async function saveHol(L,msg){
+  if(!canEdit()||!(S.local||S.cfgOk)){roMsg();return false}
+  const prev={...S.cfg};
+  if(!await put('config','main',{...S.cfg,hol:L}))return false;
+  S.undo.push([{col:'config',id:'main',prev}]);if(S.undo.length>40)S.undo.shift();updUndo();UW=Date.now()+5000;toast(msg);return true;
+}
+document.addEventListener('click',e=>{const t=e.target.closest('#board [data-holo]');if(t)openHol(holOn(t.dataset.holo))});
 // a day on View Schedule
 function calGoDay(s){const x=parse(s);setWeek(ymd(sunOf(x)));S.day=x.getDay();keepUi();if(location.hash!=='#view')location.hash='view';else render()}
 // everyone off on one day ("+ more")
@@ -4133,6 +4279,8 @@ function openCalEntry(e,from,to){
     const t=e.target.closest('button');
     if(!t){const c=e.target.closest('.cd');if(!c)return;if(!canEdit())return roMsg();if(pt!=='mouse')openCalEntry(null,c.dataset.date,c.dataset.date);return}
     if(t.id==='caladd'){if(!canEdit())return roMsg();const s=S.calM===ymd(today).slice(0,7)?ymd(today):S.calM+'-01';return openCalEntry(null,s,s)}
+    if(t.id==='holadd'){if(!canEdit())return roMsg();return openHol(null)}
+    if(t.dataset.holo)return openHol(holOn(t.dataset.holo));
     if(t.id==='calx'){S.calWho='';return render()}
     if(t.id==='caltd'){const m=ymd(today).slice(0,7);if(m!==S.calM){S.calM=m;render()}return}
     if(t.dataset.cm){const [y,m]=S.calM.split('-').map(Number),x=new Date(y,m-1+Number(t.dataset.cm),1);S.calM=ymd(x).slice(0,7);return render()}
@@ -4291,8 +4439,8 @@ async function restoreBackup(b){
   return true;
 }
 
-function openCreate(){
-  const start=ymd(addD(parse(curWeek),7));
+function openCreate(week){
+  const start=typeof week==='string'?week:ymd(addD(parse(curWeek),7));
   const html=`<div class="dh"><h2>Create schedule</h2><p>The roster and Settings are turned into a schedule for each week in the range: days, extra days off, start times, the group each driver works in, and trucks (own truck, then backup truck). Weeks run Sunday to Saturday. The planner follows ${(()=>{const {off}=stdCfg(),SR=stdRules(),n=SR.filter(r=>r.kind!=='added'&&!off.includes(r.id)).length,a=SR.filter(r=>r.kind==='added').length+fRulesOf().filter(x=>PX().cleanRule(x)).length;return n+' standing rule'+(n===1?'':'s')+(a?' and '+a+' added rule'+(a===1?'':'s'):'')})()} (Settings, Planner).</p></div>
   <div class="dbd"><div class="f2">
     <label>From<input type="date" id="c-a" value="${start}" required></label>
@@ -4870,7 +5018,7 @@ function draw(){
   else{const a=document.activeElement;
     if(a&&a.matches&&a.matches('select.rs,input.offc,select.ss,.rn,.pr,.xr,.rf,.rw')&&$('v-'+S.view).contains(a))S.dirty=true;
     else{S.dirty=false;if(S.view==='roster')renderRoster();else if(S.view==='units')renderUnits();else renderSettings()}}
-  updUndo();$('wkupd').hidden=!S.snaps[S.week];$('wkupd').title='Plans some people, a depot or some days of this week again, and leaves the rest as it is';
+  wkRemind();updUndo();$('wkupd').hidden=!S.snaps[S.week];$('wkupd').title='Plans some people, a depot or some days of this week again, and leaves the rest as it is';
   {let lb='';try{lb=localStorage.getItem('nrv-last-backup')||''}catch(e){}
    $('bkexp').title=lb?'Saves everything to your Downloads folder. Last backup from this computer: '+lb:'Saves everything to your Downloads folder. No backup saved from this computer yet.';
    $('bkimp').title='Puts back an automatic daily backup or a saved backup file';
@@ -5103,7 +5251,7 @@ async function boot(){
   ldTimer=setTimeout(()=>{if(!(S.ready.p&&S.ready.u&&S.ready.o))status('Still connecting. What you see may be out of date.')},10000);
   db.collection('people').onSnapshot(s=>{S.people=overlay('people',s.docs.map(x=>({...x.data(),id:x.id})));if(!s.metadata.fromCache)S.ready.p=true;onData()},fail);
   db.collection('units').onSnapshot(s=>{S.units=overlay('units',s.docs.map(x=>{const v=x.data();return {...v,unit:String(v.unit??x.id),id:x.id}}));if(!s.metadata.fromCache)S.ready.u=true;onData()},fail);
-  db.collection('wk').onSnapshot(s=>{const m={};s.docs.forEach(x=>{const v=x.data();if(v&&v.rows)m[x.id]=v});for(const [k,v] of Object.entries(PEND))if(k.startsWith('wk/')){if(v.data)m[k.slice(3)]=v.data;else delete m[k.slice(3)]}S.snaps=m;render()},()=>{});
+  db.collection('wk').onSnapshot(s=>{const m={};s.docs.forEach(x=>{const v=x.data();if(v&&v.rows)m[x.id]=v});if(s.docs.length||!s.metadata.fromCache)S.wkOk=true;for(const [k,v] of Object.entries(PEND))if(k.startsWith('wk/')){if(v.data)m[k.slice(3)]=v.data;else delete m[k.slice(3)]}S.snaps=m;render()},()=>{});
   // vacation, sick and requested-off days set on Week At A Glance, all weeks: shown on the Calendar too
   db.collection('ov').where('st','in',['S','V','R']).onSnapshot(s=>{S.hov=s.docs.map(x=>x.data());render()},()=>{});
   // time off from the Calendar tab: config docs "cal_…" (kind 'cal')
@@ -5111,7 +5259,7 @@ async function boot(){
     for(const [k,v] of Object.entries(PEND)){if(!k.startsWith('config/cal_'))continue;const id=k.slice(7),i=L.findIndex(x=>x.id===id);
       if(v.data===null){if(i>=0)L.splice(i,1)}else if(v.data){const x={...v.data,id};if(i<0)L.push(x);else L[i]=x}}
     S.cal=L;render()},()=>{});
-  db.doc('config/main').onSnapshot(s=>{S.cfg=s.exists?{...s.data()}:{};if(PEND['config/main'])S.cfg=PEND['config/main'].data||{};render()},()=>{});
+  db.doc('config/main').onSnapshot(s=>{if(s.exists||!(s.metadata&&s.metadata.fromCache))S.cfgOk=true;S.cfg=s.exists?{...s.data()}:{};if(PEND['config/main'])S.cfg=PEND['config/main'].data||{};render()},()=>{});
   subOv();
 }
 // View Schedule: rest the mouse on a name for 0.1 second to see that person's whole week (user asked, Dec 2026)

@@ -199,7 +199,7 @@
   function grp(g){var G=gv('GM');return G&&G[g]?G[g].full:g}
   function dayOf(w,d){var x=new Date(w+'T12:00:00');x.setDate(x.getDate()+Number(d));return x.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}
   var LBL={name:'name',days:'days per week',alt:'days (week 1 / week 2)',start:'start time',shift:'shift',unit:'truck',unit2:'backup truck',workFor:'main depot',workFor2:'secondary depot',off:'days off',agency:'agency',cls:'licence',dcls:'licence (driving)',active:'active',note:'note',depot:'truck parks at',kind:'role',az:'can drive AZ',type:'type',pallets:'pallets',
-    runs:'special runs',seats:'drivers needed',win:'start time windows',agMail:'agency emails',disp:'dispatch desks',xrules:'added rules',crules:'planner rules',prules:'truck size rules',stdOff:'standing rules switched off',stdEdit:'standing rule wording',agencies:'agency list',frules:'added planner rules',svc:'service dates',hos:'hours and rest limits'};
+    runs:'special runs',seats:'drivers needed',win:'start time windows',agMail:'agency emails',disp:'dispatch desks',xrules:'added rules',crules:'planner rules',prules:'truck size rules',stdOff:'standing rules switched off',stdEdit:'standing rule wording',agencies:'agency list',frules:'added planner rules',svc:'service dates',hos:'hours and rest limits',hol:'holidays'};
   var DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   function val(k,v){if(v==null||v==='')return '–';if(k==='svc'&&Array.isArray(v))return v.length?v.map(function(x){return x.from+(x.to!==x.from?' to '+x.to:'')+(x.note?' ('+x.note+')':'')}).join(', '):'none';if(k==='off'&&Array.isArray(v))return v.length?v.map(function(i){return DN[i]||i}).join(', '):'none';if(k==='start'&&typeof v==='number')return hour(v);
     if(Array.isArray(v))return v.join(' / ');if(typeof v==='boolean')return v?'yes':'no';if(typeof v==='object')return '…';return String(v)}
@@ -222,6 +222,15 @@
     A.forEach(function(x){if(kb.indexOf(key(x))<0)out.push('Removed planner rule: '+(X.ruleText(x)||'(a rule)'))});
     return out.length?out:['Planner rules changed'];
   }
+  // holidays (Calendar): the days marked, changed or removed
+  function holDiff(b,a){
+    var A=(b&&Array.isArray(b.hol))?b.hol:[],B=(a&&Array.isArray(a.hol))?a.hol:[];if(same(A,B))return null;
+    var t=function(x){return new Date(x.date+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+(x.name?' ('+x.name+')':'')+', '+(x.type==='closed'?'closed':'short-staffed')},
+      f=function(L,x){return L.filter(function(y){return y.date===x.date})[0]},out=[];
+    B.forEach(function(x){var o=f(A,x);if(!o)out.push('Holiday added: '+t(x));else if(!same(o,x))out.push('Holiday changed: '+t(x))});
+    A.forEach(function(x){if(!f(B,x))out.push('Holiday removed: '+t(x))});
+    return out.length?out:null;
+  }
   function describe(e){
     var a=e.after,b=e.before,id=e.id||'';
     if(e.col==='ov'){var p=id.split('_');return personName(p[1])+', '+dayOf(p[0],p[2])+': '+(e.op==='delete'?'back to the plan':cell(a))}
@@ -233,7 +242,7 @@
       dt=function(s){return new Date(s+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'})},
       sp=function(y){return y&&y.from?(CT[y.type]||'Time off')+' '+(y.from===y.to?dt(y.from):dt(y.from)+' – '+dt(y.to)):''};
       return 'Calendar: '+nm+', '+(e.op==='delete'?'removed '+sp(b):e.op==='add'?sp(a):sp(b)+' → '+sp(a))+(a&&a.note?' ('+a.note+')':'')}
-    if(e.col==='config'){var fr=ruleDiff(b,a),d3=diff(b,a,true).filter(function(k){return !(fr&&k===LBL.frules)}),out3=fr||[];
+    if(e.col==='config'){var fr=ruleDiff(b,a),hd=holDiff(b,a),d3=diff(b,a,true).filter(function(k){return !(fr&&k===LBL.frules)&&!(hd&&k===LBL.hol)}),out3=(fr||[]).concat(hd||[]);
       if(d3.length||!out3.length)out3=out3.concat('Settings: '+(d3.length?d3.join(', ')+' changed':'saved'));return out3.join('; ')}
     if(e.col==='access'){var out=[],RL={admins:'admin',editors:'can edit',viewers:'view only'},rl=function(o,v){var r='';['admins','editors','viewers'].forEach(function(k){if(((o&&o[k])||[]).indexOf(v)>=0)r=r||RL[k]});return r};
       var all={};['admins','editors','viewers'].forEach(function(k){((b&&b[k])||[]).concat((a&&a[k])||[]).forEach(function(v){all[v]=1})});
