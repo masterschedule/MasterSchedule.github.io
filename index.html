@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="build" content="daf9de7f6691">
+<meta name="build" content="df215d06e499">
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
@@ -1448,6 +1448,11 @@ const svcOn=(u,ds)=>ds?svcList(u).find(x=>x.from<=ds&&ds<=x.to)||null:null;
 // holidays (Calendar, + Holiday): config.hol = [{date, name, type}]. closed = no one is planned and nothing is needed;
 // short = the day has its own numbers: seats {group: {AZ, DZ}}, desks {desk: n}, runs false = no special runs.
 const holsOf=cfg=>{const a=(cfg||{}).hol;return Array.isArray(a)?a.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.date||'')&&(x.type==='closed'||x.type==='short')):[]};
+// days a driver was moved between, as saved in a week: "51" = Fri to Mon. The database refuses a list inside a list,
+// so the planner's [5, 1] pairs are saved as text. mvIn reads both forms, mvOut writes the text.
+const mvIn=a=>(Array.isArray(a)?a:[]).filter(x=>x&&x.length===2).map(x=>[Number(x[0]),Number(x[1])]);
+const mvOut=a=>mvIn(a).map(x=>x.join(''));
+const mvWeek=w=>{if(!w||!w.rows)return w;const rows={};for(const [id,r] of Object.entries(w.rows))rows[id]=r&&Array.isArray(r.moved)?{...r,moved:mvOut(r.moved)}:r;return {...w,rows}};
 const holWk=(cfg,week)=>{if(!week)return z7(null);const L=holsOf(cfg);return DAYS.map((_,d)=>{const s=ymd(addD(parse(week),d));return L.find(x=>x.date===s)||null})};
 const inWin=(w,t)=>w[0]<=w[1]?t>=w[0]&&t<=w[1]:(t>=w[0]||t<=w[1]);
 
@@ -2018,7 +2023,7 @@ function make(ctx){
   function snapOf(week){
     const R=base(week),rows={};
     for(const [id,r] of Object.entries(R)){
-      rows[id]={...snapP(r.p),days:r.days,work:r.work,req:r.req0||r.req,start:r.start,...(r.tD?{tD:r.tD}:{}),home:r.home||'',pinned:!!r.pinned,grp:r.grp||null,role:r.role||null,seat:r.seat||null,run:r.run||null,moved:r.moved||[],short:r.short||[]};
+      rows[id]={...snapP(r.p),days:r.days,work:r.work,req:r.req0||r.req,start:r.start,...(r.tD?{tD:r.tD}:{}),home:r.home||'',pinned:!!r.pinned,grp:r.grp||null,role:r.role||null,seat:r.seat||null,run:r.run||null,moved:mvOut(r.moved),short:r.short||[]};
     }
     const dd=dispDay(week),d0=dispEff(week),o={week,created:now(),rows,seats:seatsEff(week),win:winEff(week),disp:d0,runs:runsEff()};
     if(dd.some(m=>JSON.stringify(m)!==JSON.stringify(d0)))o.dispD=dd;// desks that change by day
@@ -2063,7 +2068,7 @@ function make(ctx){
       const pick=(k,nv,ov)=>DAYS.map((_,d)=>held(id,d)?(o&&Array.isArray(o[k])?o[k][d]:ov):nv[d]);
       const row={...(a?o:snapP(r.p)),days:r.days,work:pick('work',r.work,false),req:pick('req',r.req0||r.req,false),start:r.start,home:r.home||'',pinned:!!r.pinned,
         grp:pick('grp',r.grp,''),seat:pick('seat',r.seat,''),run:pick('run',r.run,''),role:r.role?pick('role',r.role,''):null,
-        moved:(a&&o.moved||[]).filter(([x,y])=>held(id,x)&&held(id,y)).concat(r.moved),short:(a&&o.short||[]).filter(d=>held(id,d)).concat(r.short)};
+        moved:mvOut(mvIn(a&&o.moved).filter(([x,y])=>held(id,x)&&held(id,y)).concat(r.moved)),short:(a&&o.short||[]).filter(d=>held(id,d)).concat(r.short)};
       // an uncovered sick or vacation day set by hand: its seat was planned again, so it no longer asks for cover
       if(kind!=='p')for(let d=from;d<7;d++){const c=eff(id,d);if(c.hand&&c.away&&!c.covered&&(kind==='d'?D.has(d):G.has(c.grp)))row.work[d]=false}
       let tD=a?(Array.isArray(o.tD)?o.tD.slice():null):(r.tD?r.tD.slice():null);
@@ -2549,7 +2554,7 @@ function make(ctx){
     base,snapOf,replan,planDays,trucks,cal};
 }
 
-const API={version:'2026-12-22.1',holsOf,holWk,DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
+const API={version:'2026-12-22.2',holsOf,holWk,mvIn,mvOut,mvWeek,DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
   DEF_SEATS,DEF_WIN,DSLOTS,DEF_DISP,DEF_RUNS,DEF_PRULES,SH_U,RULE_TYPES,has,ymd,parse,addD,sunOf,fmtT,shOf,dispOf,slotOf,seatsOf,winOf,
   seatTot,runsOf,runN,withRuns,seatsLessRuns,pRulesOf,palOf,inWin,svcList,svcOn,dLic,canDrive,effCls,seatCls,typesOf,altOf,wkIdx,wkType,fmtDate,MONS,CAL_T,calMapOf,make};
 root.NRVPlanner=API;
@@ -2794,7 +2799,7 @@ function fromSnap(snap){
     // the name and driving licence (class, and whether a dispatcher can drive) always come from the Roster as it is
     // now, so a licence added after the week was created counts straight away; days, times and trucks stay as created
     const lic=cur?{cls:cur.cls??x.cls,dcls:cur.dcls??x.dcls,az:cur.az??x.az}:{};
-    R[id]={p:{...x,...lic,id,name:(cur&&cur.name)||x.name},req:(x.req||[]).slice(),work:x.work.slice(),days:Number(x.days)||0,start:Number(x.start)||0,home:x.home||'',pinned:!!x.pinned,grp:Array.isArray(x.grp)&&x.grp.length===7?x.grp.slice():null,role:Array.isArray(x.role)&&x.role.length===7?x.role.slice():null,seat:Array.isArray(x.seat)&&x.seat.length===7?x.seat.slice():null,run:Array.isArray(x.run)&&x.run.length===7?x.run.slice():null,tD:Array.isArray(x.tD)&&x.tD.length===7?x.tD.slice():null,moved:Array.isArray(x.moved)?x.moved:[],short:Array.isArray(x.short)?x.short:[]};
+    R[id]={p:{...x,...lic,id,name:(cur&&cur.name)||x.name},req:(x.req||[]).slice(),work:x.work.slice(),days:Number(x.days)||0,start:Number(x.start)||0,home:x.home||'',pinned:!!x.pinned,grp:Array.isArray(x.grp)&&x.grp.length===7?x.grp.slice():null,role:Array.isArray(x.role)&&x.role.length===7?x.role.slice():null,seat:Array.isArray(x.seat)&&x.seat.length===7?x.seat.slice():null,run:Array.isArray(x.run)&&x.run.length===7?x.run.slice():null,tD:Array.isArray(x.tD)&&x.tD.length===7?x.tD.slice():null,moved:PL.mvIn(x.moved),short:Array.isArray(x.short)?x.short:[]};
   }
   return R;
 }
@@ -4527,7 +4532,7 @@ const BK_ABOUT={
     people:'Roster, db collection "people". kind driver|dispatcher; agency = the agency the person comes from (one of config agencies, "" = none); cls AZ (tractor only), DZ (straight truck only) or BOTH; shift AM (before 12 PM), PM (12-3 PM) or NT (6 PM and later); days = days worked per week; off = day numbers they do not work (0 Sun ... 6 Sat); alt = [W1 days, W2 days] for everyone: W1 is the week of 2026-12-13 and every second week after, W2 the weeks between (days = the W1 number, kept for older copies); depot = always starts at (KEL Kelfield, ZEN Zenway, PRO Provincial) or the depot a dispatcher dispatches for; workFor = depot (KEL/ZEN/PRO) or group they work in (KF Kelfield Fortinos, KD Kelfield DSD, ZMA Zenway Morning AZ, ZMD Zenway Morning DZ, ZNA Zenway Night AZ, PRO Provincial), "" = Settings decide (shown as Main depot); workFor2 = Secondary depot, same codes, used only when Main depot is full that day ("" = none); unit = truck # pinned for the whole week ("" = auto); unit2 = backup truck used when unit is in use by another driver that day; start = fixed start hour 0-23 ("" = auto); dcls = dispatcher driving licence ("" dispatch only, AZ, DZ or BOTH; older rows only have az true/false); az = dispatcher can drive a tractor; active false = removed from the schedule.',
     units:'Trucks, db collection "units". type T (tractor, AZ) or S (straight truck, DZ); pallets = max pallets a straight truck carries ("" = not set); depot = where it parks and is picked up; active false = out of service; svc = service dates [{from, to, note}], not used on those days.',
     config:'Settings, db doc "config/main". hos = {rest: least hours off between shifts, max: most hours in 7 days}, 0 = not checked; agencies = the list of agencies in the Roster; prules = truck size rules [{g, n, min pallets}]; xrules = rules typed in Settings; stdOff = ids of standing rules switched off (mainwork, moveshort, windows, runs, desks, samegroup); stdEdit = {standing rule id: new wording}, used once its crules entry is ok; crules = typed rules turned into planner rules by Claude, [{src (the typed text), status ok|standing|unsupported, rules (dayOff, onlyDays, maxDays, maxConsec, group, notGroup, start, truck, seatsMin, seatsMax, window, desks, truckSize), summary, why}]; seats = drivers needed per group, class and day, {group: {AZ: [Sun..Sat], DZ: [Sun..Sat]}}, groups KF, KD, ZMA, ZMD, ZNA, PRO; win = {group: [earliest start hour, latest start hour]}; runs = special runs, a list of {id, g (group), c (AZ or DZ), t (start hour), days (7 booleans Sun-Sat), note (shown on View Schedule)}, each takes one of the seats of its group on its days (counted inside seats, not added); older backups have need/proAz/dsdAz instead (read as seats); all shifts are 12 hours; disp = dispatchers on duty per day for KEL (Kelfield), ZENAM (Zenway morning) and ZENNT (Zenway night), default 1 each; optional times (start hours per shift) and anchor week. Null when never set (defaults apply).',
-    weeks:'Weeks made with Create schedule, db collection "wk", keyed by the Sunday the week starts. rows[personId]: days, work (7 booleans Sun-Sat, true = working), req (7 booleans, true = asked off), start (hour), home (weekly truck), grp (group code per day), role (dispatchers: dispatch or drive per day), seat (AZ or DZ seat per day), run (special run id per day), moved ([from day, to day] pairs), short (days dropped for want of a seat). seats/win/disp/runs = the Settings used when it was created (older weeks: need/proAz/dsdAz).',
+    weeks:'Weeks made with Create schedule, db collection "wk", keyed by the Sunday the week starts. rows[personId]: days, work (7 booleans Sun-Sat, true = working), req (7 booleans, true = asked off), start (hour), home (weekly truck), grp (group code per day), role (dispatchers: dispatch or drive per day), seat (AZ or DZ seat per day), run (special run id per day), moved (from day and to day as two digits, 0 = Sun: "51" = Fri to Mon), short (days dropped for want of a seat). seats/win/disp/runs = the Settings used when it was created (older weeks: need/proAz/dsdAz).',
     changes:'Changes made by hand to single days, db collection "ov", id "<week>_<personId>_<day>". st W working, O off, S sick, V vacation; t start hour (null = plan); u truck ("" = auto); dep pick-up depot; grp group they work in that day (wins over wf); wf depot they work for that day; role drive|dispatch; cover = person covering, or person being covered; note; at = when changed.',
     cal:'Time off from the Calendar tab, db collection "config", ids "cal_…". pid = person id; name = their name when saved; type V vacation, S sick or R requested off; from and to = first and last day (YYYY-MM-DD); note; at = when saved, ts = the same in milliseconds.'
   }
@@ -4631,7 +4636,7 @@ async function restoreBackup(b){
   catch(e){toast('Could not read the current data. Nothing was changed.');go.disabled=false;return false}
   for(const [id,v] of Object.entries(b.people))jobs.push(['people',id,strip(v)]);
   for(const [id,v] of Object.entries(b.units))jobs.push(['units',id,{...strip(v),unit:String(v.unit??id)}]);
-  for(const [id,v] of Object.entries(b.weeks))jobs.push(['wk',id,v]);
+  for(const [id,v] of Object.entries(b.weeks))jobs.push(['wk',id,PL.mvWeek(v)]);
   for(const [id,v] of Object.entries(b.changes))jobs.push(['ov',id,v]);
   for(const id of cur.people)if(!b.people[id])jobs.push(['people',id,null]);
   for(const id of cur.units)if(!b.units[id])jobs.push(['units',id,null]);

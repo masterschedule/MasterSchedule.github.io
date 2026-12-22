@@ -114,6 +114,11 @@ const svcOn=(u,ds)=>ds?svcList(u).find(x=>x.from<=ds&&ds<=x.to)||null:null;
 // holidays (Calendar, + Holiday): config.hol = [{date, name, type}]. closed = no one is planned and nothing is needed;
 // short = the day has its own numbers: seats {group: {AZ, DZ}}, desks {desk: n}, runs false = no special runs.
 const holsOf=cfg=>{const a=(cfg||{}).hol;return Array.isArray(a)?a.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.date||'')&&(x.type==='closed'||x.type==='short')):[]};
+// days a driver was moved between, as saved in a week: "51" = Fri to Mon. The database refuses a list inside a list,
+// so the planner's [5, 1] pairs are saved as text. mvIn reads both forms, mvOut writes the text.
+const mvIn=a=>(Array.isArray(a)?a:[]).filter(x=>x&&x.length===2).map(x=>[Number(x[0]),Number(x[1])]);
+const mvOut=a=>mvIn(a).map(x=>x.join(''));
+const mvWeek=w=>{if(!w||!w.rows)return w;const rows={};for(const [id,r] of Object.entries(w.rows))rows[id]=r&&Array.isArray(r.moved)?{...r,moved:mvOut(r.moved)}:r;return {...w,rows}};
 const holWk=(cfg,week)=>{if(!week)return z7(null);const L=holsOf(cfg);return DAYS.map((_,d)=>{const s=ymd(addD(parse(week),d));return L.find(x=>x.date===s)||null})};
 const inWin=(w,t)=>w[0]<=w[1]?t>=w[0]&&t<=w[1]:(t>=w[0]||t<=w[1]);
 
@@ -684,7 +689,7 @@ function make(ctx){
   function snapOf(week){
     const R=base(week),rows={};
     for(const [id,r] of Object.entries(R)){
-      rows[id]={...snapP(r.p),days:r.days,work:r.work,req:r.req0||r.req,start:r.start,...(r.tD?{tD:r.tD}:{}),home:r.home||'',pinned:!!r.pinned,grp:r.grp||null,role:r.role||null,seat:r.seat||null,run:r.run||null,moved:r.moved||[],short:r.short||[]};
+      rows[id]={...snapP(r.p),days:r.days,work:r.work,req:r.req0||r.req,start:r.start,...(r.tD?{tD:r.tD}:{}),home:r.home||'',pinned:!!r.pinned,grp:r.grp||null,role:r.role||null,seat:r.seat||null,run:r.run||null,moved:mvOut(r.moved),short:r.short||[]};
     }
     const dd=dispDay(week),d0=dispEff(week),o={week,created:now(),rows,seats:seatsEff(week),win:winEff(week),disp:d0,runs:runsEff()};
     if(dd.some(m=>JSON.stringify(m)!==JSON.stringify(d0)))o.dispD=dd;// desks that change by day
@@ -729,7 +734,7 @@ function make(ctx){
       const pick=(k,nv,ov)=>DAYS.map((_,d)=>held(id,d)?(o&&Array.isArray(o[k])?o[k][d]:ov):nv[d]);
       const row={...(a?o:snapP(r.p)),days:r.days,work:pick('work',r.work,false),req:pick('req',r.req0||r.req,false),start:r.start,home:r.home||'',pinned:!!r.pinned,
         grp:pick('grp',r.grp,''),seat:pick('seat',r.seat,''),run:pick('run',r.run,''),role:r.role?pick('role',r.role,''):null,
-        moved:(a&&o.moved||[]).filter(([x,y])=>held(id,x)&&held(id,y)).concat(r.moved),short:(a&&o.short||[]).filter(d=>held(id,d)).concat(r.short)};
+        moved:mvOut(mvIn(a&&o.moved).filter(([x,y])=>held(id,x)&&held(id,y)).concat(r.moved)),short:(a&&o.short||[]).filter(d=>held(id,d)).concat(r.short)};
       // an uncovered sick or vacation day set by hand: its seat was planned again, so it no longer asks for cover
       if(kind!=='p')for(let d=from;d<7;d++){const c=eff(id,d);if(c.hand&&c.away&&!c.covered&&(kind==='d'?D.has(d):G.has(c.grp)))row.work[d]=false}
       let tD=a?(Array.isArray(o.tD)?o.tD.slice():null):(r.tD?r.tD.slice():null);
@@ -1215,7 +1220,7 @@ function make(ctx){
     base,snapOf,replan,planDays,trucks,cal};
 }
 
-const API={version:'2026-12-22.1',holsOf,holWk,DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
+const API={version:'2026-12-22.2',holsOf,holWk,mvIn,mvOut,mvWeek,DAYS,DAYF,SH,DEPS,DEPN,DEF_TIMES,DISP_START,ANCHOR,CLSO,GRPS,GM,GPRI,CLS2,AZONLY,gCls,z7,
   DEF_SEATS,DEF_WIN,DSLOTS,DEF_DISP,DEF_RUNS,DEF_PRULES,SH_U,RULE_TYPES,has,ymd,parse,addD,sunOf,fmtT,shOf,dispOf,slotOf,seatsOf,winOf,
   seatTot,runsOf,runN,withRuns,seatsLessRuns,pRulesOf,palOf,inWin,svcList,svcOn,dLic,canDrive,effCls,seatCls,typesOf,altOf,wkIdx,wkType,fmtDate,MONS,CAL_T,calMapOf,make};
 root.NRVPlanner=API;
