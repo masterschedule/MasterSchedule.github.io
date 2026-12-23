@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="build" content="7ecb84d73b16">
+<meta name="build" content="daa1b8f98b18">
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
@@ -4485,6 +4485,8 @@ const calItems=()=>S.cal.concat(wkItems());
 const ovKey=o=>o.week+'_'+o.pid+'_'+o.d;
 const ovClean=o=>{const x={};for(const [k,v] of Object.entries(o||{}))if(k[0]!=='_')x[k]=v;return x};
 // back to the plan: the status follows the plan again (it is saved as one from a Calendar entry that is gone); a truck picked by hand stays
+// a day changed by hand without its truck: the planner picks one. Only Update Week and Create schedule do this (user asked, Dec 2026)
+const ovAuto=o=>o.cal==='none'?null:{...ovClean(o),u:''};
 const ovPlan=o=>has(o.u)?{week:o.week,pid:o.pid,d:Number(o.d),st:o.st,cal:'none',calSt:o.st,t:null,u:o.u,dep:o.dep||'',grp:'',wf:'',role:o.role||'drive',note:'',cover:'',at:stamp(),ts:Date.now()}:null;
 const roMsg=()=>toast(S.canWrite?'Still loading. Try again in a moment.':'You can view this schedule but not change it.');
 
@@ -4893,8 +4895,11 @@ function openCreate(week){
     if(!canEdit()){toast(S.canWrite?'Still loading. Try again in a moment.':'You can view this schedule but not change it.');return false}
     const ws=weeks();if(!ws.length)return false;
     const lk=ws.filter(w=>locksOf(w).some(Boolean));if(lk.length){toast(`${lk.map(w=>wkShort(w)).join(', ')} has locked days, so it cannot be created again.`);return false}
-    // new weeks pick their trucks again
-    for(const w of ws){if(!await put('config','tu_'+w,null)||!await put('wk',w,snapOf(w)))return false}
+    // new weeks pick their trucks again, also the ones set by hand (days already past keep theirs)
+    for(const w of ws){
+      const ol=S.local?Object.values(lovOf(w)):(await db.collection('ov').where('week','==',w).get()).docs.map(x=>x.data());
+      for(const o of ol)if(o&&has(o.u)&&ymd(addD(parse(w),Number(o.d)))>=ymd(new Date())&&!await put('ov',w+'_'+o.pid+'_'+o.d,ovAuto(o)))return false;
+      if(!await put('config','tu_'+w,null)||!await put('wk',w,snapOf(w)))return false}
     toast(`Created ${ws.length} week${ws.length>1?'s':''}`);
     setWeek(ws[0]);location.hash='view';
     return true;
@@ -4902,7 +4907,7 @@ function openCreate(week){
   const sum=()=>{
     const ws=weeks(),go=$('c-go'),lk=ws.filter(w=>locksOf(w).some(Boolean));
     go.disabled=!ws.length||!!lk.length;go.textContent=ws.length>1?`Create ${ws.length} weeks`:'Create';
-    $('c-sum').innerHTML=lk.length?`<p class="pmsg bad">${lk.map(w=>esc(wkShort(w))).join(', ')} ${lk.length>1?'have':'has'} locked days, so ${lk.length>1?'they':'it'} cannot be created again. Unlock first, or use Update Week for the days that are not locked.</p>`:ws.length?`<p class="hint" style="margin:10px 0 0">This will create:</p><ul class="wkl">${ws.map(w=>{const e=addD(parse(w),6),a=parse(w),B=Object.values(base(w)),mv=B.filter(r=>r.moved.length),sh=B.filter(r=>r.short.length);return `<li><b>${MON[a.getMonth()]} ${a.getDate()} – ${MON[e.getMonth()]} ${e.getDate()}</b>${mv.length||sh.length?` · ${mv.length} moved to another day, ${sh.length} shorter week${sh.length===1?'':'s'}<br><span class="hint">${[...mv.map(r=>esc(r.p.name)+' '+r.moved.map(([x,y])=>DAYS[x]+' → '+DAYS[y]).join(', ')),...sh.map(r=>esc(r.p.name)+' '+(r.days-r.short.length)+' of '+r.days+' days')].join(' · ')}</span>`:' · every driver fits'}${S.snaps[w]?' · <span style="color:var(--sickt)">replaces the one created '+esc(String(S.snaps[w].created||'').slice(0,10))+'</span>':''}</li>`}).join('')}</ul><p class="hint">Sick days, cover and other changes already made by hand in these weeks are kept.${ws.some(w=>S.snaps[w])?' To change only some people, a depot or some days of a created week, go to that week and use Update Week.':''}${ws.length>=12?' At most 12 weeks at a time.':''}</p>`:'<p class="hint">Pick a start and end date.</p>';
+    $('c-sum').innerHTML=lk.length?`<p class="pmsg bad">${lk.map(w=>esc(wkShort(w))).join(', ')} ${lk.length>1?'have':'has'} locked days, so ${lk.length>1?'they':'it'} cannot be created again. Unlock first, or use Update Week for the days that are not locked.</p>`:ws.length?`<p class="hint" style="margin:10px 0 0">This will create (trucks are picked again, also ones set by hand):</p><ul class="wkl">${ws.map(w=>{const e=addD(parse(w),6),a=parse(w),B=Object.values(base(w)),mv=B.filter(r=>r.moved.length),sh=B.filter(r=>r.short.length);return `<li><b>${MON[a.getMonth()]} ${a.getDate()} – ${MON[e.getMonth()]} ${e.getDate()}</b>${mv.length||sh.length?` · ${mv.length} moved to another day, ${sh.length} shorter week${sh.length===1?'':'s'}<br><span class="hint">${[...mv.map(r=>esc(r.p.name)+' '+r.moved.map(([x,y])=>DAYS[x]+' → '+DAYS[y]).join(', ')),...sh.map(r=>esc(r.p.name)+' '+(r.days-r.short.length)+' of '+r.days+' days')].join(' · ')}</span>`:' · every driver fits'}${S.snaps[w]?' · <span style="color:var(--sickt)">replaces the one created '+esc(String(S.snaps[w].created||'').slice(0,10))+'</span>':''}</li>`}).join('')}</ul><p class="hint">Sick days, cover and other changes already made by hand in these weeks are kept.${ws.some(w=>S.snaps[w])?' To change only some people, a depot or some days of a created week, go to that week and use Update Week.':''}${ws.length>=12?' At most 12 weeks at a time.':''}</p>`:'<p class="hint">Pick a start and end date.</p>';
   };
   $('c-a').addEventListener('change',()=>{const a=$('c-a').value,b=$('c-b').value;if(a&&(!b||b<a))$('c-b').value=ymd(addD(sunOf(parse(a)),6));sum()});
   $('c-b').addEventListener('change',sum);sum();
@@ -4918,7 +4923,12 @@ function effCells(P){
   return m;
 }
 // the week as it would show with another saved week under it
-function planWith(sn){const old=S.snaps[S.week];S.snaps[S.week]=sn;try{return plan()}finally{if(old)S.snaps[S.week]=old;else delete S.snaps[S.week]}}
+// free(person id, day): shifts whose truck is picked again, also one picked by hand
+function planWith(sn,free){
+  const old=S.snaps[S.week],ov=S.ov,tu=S.tu;S.snaps[S.week]=sn;
+  if(free){S.ov={};for(const k in ov){const o=ov[k];S.ov[k]=has(o.u)&&free(o.pid,Number(o.d))?ovAuto(o)||undefined:o;if(!S.ov[k])delete S.ov[k]}
+    if(tu&&tu.v){const u={};for(const id in tu.v.u)u[id]=tu.v.u[id].map((e,d)=>free(id,d)?'':e);S.tu={...tu,v:{...tu.v,u}}}}
+  try{return plan()}finally{S.ov=ov;S.tu=tu;if(old)S.snaps[S.week]=old;else delete S.snaps[S.week]}}
 const cellTxt=c=>c.st!=='W'?(c.st==='O'||c.st==='R'?'off':STN[c.st].toLowerCase()):c.role==='drive'?`${fmtT(c.t)} ${GM[c.grp]?GM[c.grp].full:'driving'}`:`${fmtT(c.t)} ${DEPN[c.dep]||''} dispatch`;
 const openSeats=(P,from)=>{let n=0;for(let d=from;d<7;d++)for(const g of GRPS)for(const c of CLS2)n+=Math.max(0,P.seats[g.k][c][d]-P.gcc[d][g.k][c]);return n};
 function weekDiff(A,B){
@@ -4953,7 +4963,7 @@ function openUpdate(ids){
   const min=ti>0?ti:0,rd=rosterDiff(),RD=Object.fromEntries(rd.map(x=>[x.p.id,x.t])),pre=new Set(ids||[]);
   const ppl=S.people.filter(p=>p.active!==false&&p.name).sort((a,b)=>(RD[a.id]?0:1)-(RD[b.id]?0:1)||a.name.localeCompare(b.name));
   const ck=(n,v,l,sub,on,dis)=>`<label class="chk"><input type="checkbox" name="${n}" value="${esc(v)}" ${on?'checked':''} ${dis?'disabled':''}><span>${esc(l)}${sub?` <small>${esc(sub)}</small>`:''}</span></label>`;
-  openDlg(`<div class="dh"><h2>Update Week</h2><p>${esc(weekLabel())}. Plans one part of this week again. Everyone and everything else stays, and so do changes made by hand. Nothing is saved until you press Apply.</p></div>
+  openDlg(`<div class="dh"><h2>Update Week</h2><p>${esc(weekLabel())}. Plans one part of this week again. Everyone and everything else stays, and so do days, times and groups changed by hand. Trucks are picked again for the part you plan, also ones set by hand. Nothing is saved until you press Apply.</p></div>
   <div class="dbd">
     <fieldset><legend>What to plan again</legend><div class="stb s3">${[['p','People'],['g','Depots'],['d','Days']].map(([k,t],i)=>`<label><input type="radio" name="uk" value="${k}" ${i?'':'checked'}><span>${t}</span></label>`).join('')}</div></fieldset>
     <div id="uw-p"><p class="hint">They are planned from the Roster as it is now, into the open seats. ${rd.length?'The first '+(rd.length===1?'one is':rd.length+' are')+' new or changed since this week was made.':''}</p><div class="uwl">${ppl.map(p=>ck('up',p.id,p.name,RD[p.id]||'',pre.has(p.id))).join('')}</div></div>
@@ -4965,8 +4975,10 @@ function openUpdate(ids){
   <div class="dft"><span class="sp"></span><button class="btn" type="button" data-x="close">Cancel</button><button class="btn p" type="submit" id="uw-go" disabled>Apply</button></div>`,async()=>{
     const was=cur&&cur.key;calc();if(!cur)return false;
     if(cur.key!==was){toast('The schedule changed while this was open. Check the list again, then press Apply.');return false}
-    const prev=S.snaps[w],ok=await put('wk',w,cur.sn);if(!ok)return false;
-    S.undo.push([{col:'wk',id:w,prev}]);if(S.undo.length>40)S.undo.shift();UW=Date.now()+5000;toast('Week updated');return true;
+    const prev=S.snaps[w],free=cur.free,sn=cur.sn,grp=[{col:'wk',id:w,prev}];if(!await put('wk',w,sn))return false;
+    const tf=await tuFree((u,id,d)=>free(id,d));if(tf)grp.push(tf);
+    for(const o of Object.values({...S.ov}))if(has(o.u)&&free(o.pid,Number(o.d))){const p=ovClean(o);if(!await put('ov',w+'_'+o.pid+'_'+o.d,ovAuto(o)))return false;grp.push({week:w,pid:o.pid,d:Number(o.d),prev:p})}
+    S.undo.push(grp);if(S.undo.length>40)S.undo.shift();UW=Date.now()+5000;toast('Week updated');return true;
   });
   let cur=null;
   const val=n=>[...df.querySelectorAll(`input[name=${n}]:checked`)].map(x=>x.value);
@@ -4976,10 +4988,13 @@ function openUpdate(ids){
     if(k==='p')sel.ids=val('up');else if(k==='g')sel.groups=val('ug');else sel.days=val('ud').map(Number);
     const n=(sel.ids||sel.groups||sel.days).length;
     if(!n){out.innerHTML=`<p class="hint">Tick ${k==='p'?'the people':k==='g'?'the depots':'the days'} to see what would change.</p>`;return}
-    let sn,B;const A=S.P;
+    let sn,B;const A=S.P,ds=new Set(sel.days||[]),gs=new Set(sel.groups||[]),is=new Set(sel.ids||[]);
+    // the shifts that are planned again
+    const FR=new Set();for(const r of A.all)for(const c of r.cells)if(c.d>=from&&!c.lk&&(k==='p'?is.has(r.p.id):k==='g'?c.st==='W'&&c.role==='drive'&&gs.has(c.grp):ds.has(c.d)))FR.add(r.p.id+'_'+c.d);
+    const free=(id,d)=>FR.has(id+'_'+d);
     try{sn=PX().replan(w,S.snaps[w],sel,effCells(A));
       sn.upd=k==='p'?sel.ids.map(id=>(S.people.find(p=>p.id===id)||{}).name||id).join(', '):k==='g'?sel.groups.map(g=>GM[g].full).join(', '):sel.days.map(d=>DAYF[d]).join(', ');
-      B=planWith(sn)}catch(e){console.error(e);out.innerHTML='<p class="pmsg bad">The planner could not work this out. Nothing was changed.</p>';return}
+      B=planWith(sn,free)}catch(e){console.error(e);out.innerHTML='<p class="pmsg bad">The planner could not work this out. Nothing was changed.</p>';return}
     const {L,tr}=weekDiff(A,B),s0=openSeats(A,from),s1=openSeats(B,from),f0=A.issues.filter(i=>i.lv==='bad').length,f1=B.issues.filter(i=>i.lv==='bad').length;
     const picked=new Set(sel.ids||[]),short=B.all.filter(r=>(picked.has(r.p.id)||L.some(x=>x.r===r))&&r.worked+r.away<r.days);
     const same=JSON.stringify({...sn,updated:'',upd:''})===JSON.stringify({...S.snaps[w],updated:'',upd:''});
@@ -4987,9 +5002,9 @@ function openUpdate(ids){
       <p class="uws"><span>Open driver seats <b>${s0} → ${s1}</b></span><span>To fix <b>${f0} → ${f1}</b></span></p>`
       +(L.length?`<ul class="uwc">${L.map(({r,x})=>`<li><b>${esc(r.p.name)}</b> <small>${r.worked} day${r.worked===1?'':'s'} this week</small>${x.map(y=>`<div><i>${DAYS[y.d]}</i> <s>${esc(y.from)}</s> → ${esc(y.to)}${y.u?', '+esc(y.u==='no truck'?y.u:'truck '+y.u):''}</div>`).join('')}</li>`).join('')}</ul>`:'')
       +(short.length?`<p class="hint">Fewer days than usual this week (no open seat they can take on the days left): ${short.map(r=>`${esc(r.p.name)} (${r.worked+r.away} of ${r.days})`).join(', ')}.</p>`:'')
-      +(tr.length?`<details class="cvm"><summary>${tr.length} truck change${tr.length===1?'':'s'} for others</summary><ul class="uwt">${tr.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`:'');
+      +(tr.length?`<details class="cvm"><summary>${tr.length} truck change${tr.length===1?'':'s'} on the same shifts</summary><ul class="uwt">${tr.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`:'');
     if(!L.length&&!tr.length&&same)return;
-    const {updated,...k2}=sn;cur={sn,key:JSON.stringify(k2)+JSON.stringify(L.map(x=>[x.r.p.id,x.x]))};go.disabled=false;
+    const {updated,...k2}=sn;cur={sn,free,key:JSON.stringify(k2)+tr.join('|')+JSON.stringify(L.map(x=>[x.r.p.id,x.x]))};go.disabled=false;
   };
   df.querySelector('.dbd').addEventListener('change',calc);calc();
 }
