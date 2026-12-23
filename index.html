@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="build" content="16b478d3759e">
+<meta name="build" content="7ecb84d73b16">
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
@@ -3087,6 +3087,9 @@ function plan(lite){
       if(c.nounit)add(c.d,r,'bad',`No free ${ecl==='AZ'?'tractor':ecl==='DZ'?'straight truck':'unit'} for ${r.p.name}`);
       if(c.st==='W'&&c.role==='drive'&&c.type&&((ecl==='DZ'&&c.type==='T')||(ecl==='AZ'&&c.type==='S')))
         add(c.d,r,'warn',`${r.p.name} (${ecl}) is on ${TN[c.type]} ${c.u}`);
+      // a truck picked by hand stays through moves, so say when it does not fit the group or the special run
+      if(c.st==='W'&&c.role==='drive'&&c.fixedU&&!c.lk&&c.type){const w=c.run?(c.run.c==='AZ'?'T':'S'):AZONLY.has(c.grp)?'T':'';
+        if(w&&w!==c.type)add(c.d,r,'bad',`${r.p.name} is on ${TN[c.type]} ${c.u}, but ${c.run?runLab(c.run):GM[c.grp].full} needs a ${TN[w]}`)}
     }
     if(!r.ghost&&!lkAll&&r.p.kind!=='dispatcher'&&has(r.p.unit)&&!r.pinned)add(-1,r,'warn',`${r.p.name}'s truck ${r.p.unit} is out of service or not on the unit list`);
     // a truck picked by hand on a day it is away for service
@@ -3546,7 +3549,6 @@ function openRunPick(id,d){
     if(cur){const o=base(cur);o.run='';o.at=stamp();ch.push({pid:cur.p.id,d,data:o})}
     const r=pid&&P.R[pid];
     if(r){const o=base(r);o.st='W';o.role='drive';o.run=x.id;o.grp=x.g;o.wf=GM[x.g].dep;o.t=null;o.at=stamp();
-      const ut=has(o.u)&&P.UM[o.u]?P.UM[o.u].type:'';if(ut&&ut!==(x.c==='AZ'?'T':'S'))o.u='';// wrong truck type for the run: the planner picks one
       ch.push({pid,d,data:o})}
     dlg.close();
     if(ch.length&&await apply(ch))toast(r?`${r.p.name} is on ${x.note||'the special run'} ${DAYF[d]}`:`Nobody on ${x.note||'the special run'} ${DAYF[d]}`);
@@ -3560,8 +3562,9 @@ async function moveTo(pid,d,g){
   if(AZONLY.has(g)&&!seatCls(r.p).includes('AZ')){toast(`${GM[g].full} uses AZ drivers only, and ${r.p.name} drives DZ.`);return}
   const o=c.o?{...c.o}:{week:S.week,pid,d,st:'W',t:null,u:'',dep:'',wf:'',role:c.role,note:'',cover:''};
   o.grp=g;o.wf=GM[g].dep;o.at=stamp();
-  if(AZONLY.has(g)&&has(o.u)&&S.P.UM[o.u]&&S.P.UM[o.u].type!=='T')o.u='';// AZ only: a tractor is picked instead of the straight truck
-  if(await apply([{pid,d,data:o}]))toast(`${r.p.name} moved to ${GM[g].full} on ${DAYF[d]}`);
+  // a truck picked by hand stays with the driver (user asked, Dec 2026); plan() warns when it does not fit the group
+  const odd=AZONLY.has(g)&&has(o.u)&&S.P.UM[o.u]&&S.P.UM[o.u].type!=='T';
+  if(await apply([{pid,d,data:o}]))toast(`${r.p.name} moved to ${GM[g].full} on ${DAYF[d]}${odd?`. Still on ${o.u}, a straight truck: ${GM[g].full} uses tractors`:''}`);
 }/* ---------- PDF ---------- */
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(s)})}
 async function getPdf(){
@@ -4181,6 +4184,8 @@ function openCell(pid,d){
   const st=c.st==='R'&&!c.o&&!c.cal?'O':c.st;// a Roster day off stays Off; Requested off is for a date (it shows on the Calendar)
   const busy=u=>{const v=svcDay(P.UM[u],d);if(v)return ' – away for service until '+svcUntil(v);const h=d*24+c.t;const x=(P.uses[u]||[]).find(y=>y.r!==r&&Math.abs(y.h-h)<12);return x?` – in use: ${x.r.p.name} ${DAYS[x.c.d]} ${fmtT(x.c.t)}`:''};
   const uo=t=>P.units.filter(u=>u.type===t).map(u=>{const on=has(o.u)&&String(o.u)===String(u.unit),b=busy(String(u.unit));return `<option value="${esc(u.unit)}" ${on?'selected':''}>${esc(u.unit)} · ${esc(DEPN[u.depot]||u.depot)}${esc(b)}</option>`}).join('');
+  // their truck when it is out of service or no longer in Units: still in the list, so saving another change keeps it
+  const uGone=has(o.u)&&!P.units.some(u=>String(u.unit)===String(o.u))?`<option value="${esc(o.u)}" selected>${esc(o.u)} · out of service</option>`:'';
   const autoU=c.st==='W'&&c.u&&!c.fixedU?c.u:(r.home||'none');
   // the person's week as a table (user asked, Dec 2026): each day's status, start and truck. When this day is a working
   // day, "Move here" on a day off moves the shift there: this day becomes off, that day takes the same start, group and
@@ -4201,7 +4206,7 @@ function openCell(pid,d){
     <div class="f2" id="wbox">
       <label>Start time (12 h shift)<select id="f-t">${hourOpts(o.t,'Plan ('+fmtT(r.start)+')')}</select></label>
       ${isD&&canDrive(r.p)?`<label>Today<select id="f-r"><option value="dispatch" ${c.role!=='drive'?'selected':''}>Dispatching</option><option value="drive" ${c.role==='drive'?'selected':''}>Driving</option></select></label>`:''}
-      ${canDrive(r.p)?`<label>Unit<select id="f-u"><option value="">Auto (${esc(autoU)})</option><optgroup label="Tractors (AZ)">${uo('T')}</optgroup><optgroup label="Straight trucks (DZ)">${uo('S')}</optgroup></select></label>`:''}
+      ${canDrive(r.p)?`<label>Unit<select id="f-u"><option value="">Auto (${esc(autoU)})</option>${uGone}<optgroup label="Tractors (AZ)">${uo('T')}</optgroup><optgroup label="Straight trucks (DZ)">${uo('S')}</optgroup></select></label>`:''}
       <label>${isD?'Dispatching at':'Start depot (pick-up)'}<select id="f-dep">${depOpts(o.dep,isD?'Usual ('+(DEPN[r.p.depot]||'–')+')':'From the unit',isD&&!(c.role==='drive')?DISP_DEPS:null)}</select></label>
       ${!canDrive(r.p)?'':`<label>Works in<select id="f-g">${grpOpts(o.grp||'','Plan ('+(GM[c.grp]?GM[c.grp].full:'auto')+')')}</select></label>`}
     </div>
@@ -4247,7 +4252,7 @@ function openCell(pid,d){
     const ch=[{pid,d,data}];
     if(stv!=='W')ch.push(...unlinkCover);
     if((stv==='S'||stv==='V')&&$('f-wk')&&$('f-wk').checked)
-      for(let dd=d+1;dd<7;dd++)if(!r.cells[dd].lk&&(r.cells[dd].base||r.cells[dd].st==='W'))ch.push({pid,d:dd,data:{...data,d:dd,cover:'',note:data.note,cal:r.cells[dd].cal?r.cells[dd].cal.id:'',calSt:r.cells[dd].cal?r.cells[dd].cal.type:''}});
+      for(let dd=d+1;dd<7;dd++)if(!r.cells[dd].lk&&(r.cells[dd].base||r.cells[dd].st==='W'))ch.push({pid,d:dd,data:{...data,d:dd,u:(r.cells[dd].o&&r.cells[dd].o.u)||'',cover:'',note:data.note,cal:r.cells[dd].cal?r.cells[dd].cal.id:'',calSt:r.cells[dd].cal?r.cells[dd].cal.type:''}});
     return apply(ch);
   });
   const sync=()=>{const v=(df.querySelector('input[name=st]:checked')||{}).value;$('wbox').hidden=v!=='W';$('abox').hidden=!(v==='S'||v==='V')};
@@ -4314,11 +4319,11 @@ function openAdd(d,g,dep){
   const upd=auto=>{
     const r=P.R[pS.value];if(!r)return;
     let why='';
-    if(auto){tS.value=String(r.start);if(uS){const a=autoTruck(r,g,d,r.start);uS.value=a.u;why=a.why}}
+    if(auto){tS.value=String(r.start);if(uS){const hu=r.cells[d].o&&r.cells[d].o.u,a=hu&&P.UM[hu]?{u:String(hu),why:'picked for them that day'}:autoTruck(r,g,d,r.start);if(a.u&&![...uS.options].some(o=>o.value===a.u)){const o=new Option(a.u,a.u);o.dataset.u=a.u;uS.append(o)}uS.value=a.u;why=a.why}}
     const t=Number(tS.value),h=d*24+t;
     if(uS){
       // trucks in use within 12 hours can still be picked: the schedule flags the double booking
-      for(const o of uS.querySelectorAll('option[data-u]')){const u=o.dataset.u,U=P.UM[u];o.disabled=U.active===false;o.textContent=`${u} · at ${DEPN[U.depot]||U.depot}${U.active===false?' · out of service':svcDay(U,d)?' · away for service until '+svcUntil(svcDay(U,d)):!freeFor(u,h,r)?' · in use':''}`}
+      for(const o of uS.querySelectorAll('option[data-u]')){const u=o.dataset.u,U=P.UM[u];o.disabled=U.active===false&&!(r.cells[d].o&&String(r.cells[d].o.u)===u);o.textContent=`${u} · at ${DEPN[U.depot]||U.depot}${U.active===false?' · out of service':svcDay(U,d)?' · away for service until '+svcUntil(svcDay(U,d)):!freeFor(u,h,r)?' · in use':''}`}
     }
     const u=uS?uS.value:'',U=P.UM[u],c=r.cells[d];
     info.innerHTML=`<b>${esc(r.p.name)}</b> · ${fmtR(t)}${t===r.start?' (Roster time)':''}`
@@ -4479,6 +4484,8 @@ function wkItems(){
 const calItems=()=>S.cal.concat(wkItems());
 const ovKey=o=>o.week+'_'+o.pid+'_'+o.d;
 const ovClean=o=>{const x={};for(const [k,v] of Object.entries(o||{}))if(k[0]!=='_')x[k]=v;return x};
+// back to the plan: the status follows the plan again (it is saved as one from a Calendar entry that is gone); a truck picked by hand stays
+const ovPlan=o=>has(o.u)?{week:o.week,pid:o.pid,d:Number(o.d),st:o.st,cal:'none',calSt:o.st,t:null,u:o.u,dep:o.dep||'',grp:'',wf:'',role:o.role||'drive',note:'',cover:'',at:stamp(),ts:Date.now()}:null;
 const roMsg=()=>toast(S.canWrite?'Still loading. Try again in a moment.':'You can view this schedule but not change it.');
 
 function renderCal(){
@@ -4646,7 +4653,7 @@ function openCalEntry(e,from,to){
     // days set on Week At A Glance: the ones still inside follow this entry now, the rest go back to the plan
     if(e&&e.wk)for(const o of e.days){if(lockedDay(o.week,o.d))continue;const dt=ymd(addD(parse(o.week),Number(o.d))),inR=o.pid===pid&&dt>=a&&dt<=b;
       grp.push({week:o.week,pid:o.pid,d:Number(o.d),prev:ovClean(o)});
-      await put('ov',ovKey(o),inR?{...ovClean(o),st:t,cal:id,calSt:t,note:o.note||'',at:stamp(),ts:Date.now()}:null)}
+      await put('ov',ovKey(o),inR?{...ovClean(o),st:t,cal:id,calSt:t,note:o.note||'',at:stamp(),ts:Date.now()}:ovPlan(o))}
     S.undo.push(grp);if(S.undo.length>40)S.undo.shift();updUndo();UW=Date.now()+5000;
     // show the month where it starts, if it is not on screen
     if(a.slice(0,7)>S.calM||b.slice(0,7)<S.calM)S.calM=a.slice(0,7);
@@ -4682,7 +4689,7 @@ function openCalEntry(e,from,to){
     if(!canEdit()){roMsg();return}
     dlg.close();
     if(e.wk){// days set on Week At A Glance: back to the plan
-      const grp=[];for(const o of e.days){if(lockedDay(o.week,o.d))continue;grp.push({week:o.week,pid:o.pid,d:Number(o.d),prev:ovClean(o)});await put('ov',ovKey(o),null)}
+      const grp=[];for(const o of e.days){if(lockedDay(o.week,o.d))continue;grp.push({week:o.week,pid:o.pid,d:Number(o.d),prev:ovClean(o)});await put('ov',ovKey(o),ovPlan(o))}
       S.undo.push(grp);if(S.undo.length>40)S.undo.shift();UW=Date.now()+5000;
       toast(`${calName(e)}: ${CALN[e.type].toLowerCase()} ${calSpan(e.from,e.to)} deleted. Press Undo to put it back.`);return}
     const prev=calRaw(e);
@@ -5575,16 +5582,17 @@ board.addEventListener('change',async e=>{
     const un=String(c.u||''),U=S.units.find(x=>String(x.unit)===un);if(!U){render();return}
     const grp=[{col:'units',id:U.id,prev:{active:U.active!==false}}];
     if(!await patch('units',U.id,{active:false}))return;
-    // shifts from this day to the end of the week where the truck was picked by hand go back to Auto,
-    // so the planner finds other trucks (earlier days are left as they happened)
+    // this driver's day goes back to Auto. Every other shift from here on where the truck was picked by hand keeps it, with a
+    // warning (user asked, Dec 2026); the ones the planner picked get another truck
     const hand=[];for(const x of S.P.all)for(const y of x.cells)if(y.d>=d&&!y.lk&&y.o&&String(y.o.u||'')===un)hand.push({pid:x.p.id,d:y.d,o:y.o});
-    for(const h of hand){grp.push({week:S.week,pid:h.pid,d:h.d,prev:{...h.o}});await put('ov',S.week+'_'+h.pid+'_'+h.d,{...h.o,u:'',dep:'',at:stamp()})}
+    const mine=hand.filter(h=>h.pid===pid&&h.d===d);
+    for(const h of mine){grp.push({week:S.week,pid:h.pid,d:h.d,prev:{...h.o}});await put('ov',S.week+'_'+h.pid+'_'+h.d,{...h.o,u:'',dep:'',at:stamp()})}
     const fr=await tuFree((u,id,x)=>u===un&&x>=d);if(fr)grp.push(fr);
     S.undo.push(grp);if(S.undo.length>40)S.undo.shift();UW=Date.now()+5000;
     // the message names the new truck, so wait for the page to plan again
     for(let i=0;i<20&&S.P.R[pid]&&String(S.P.R[pid].cells[d].u||'')===un;i++)await new Promise(z=>setTimeout(z,50));
-    const nc=S.P&&S.P.R[pid]&&S.P.R[pid].cells[d],nu=nc&&nc.u?String(nc.u):'',oth=hand.filter(h=>!(h.pid===pid&&h.d===d)).length;
-    toast(`Unit ${un} is out of service. ${r.p.name} ${nu?'is now on '+nu:'has no truck yet'} for ${DAYF[d]}${oth?`. ${oth} other shift${oth>1?'s':''} on ${un} got another truck`:''}`);return}
+    const nc=S.P&&S.P.R[pid]&&S.P.R[pid].cells[d],nu=nc&&nc.u?String(nc.u):'',oth=hand.length-mine.length;
+    toast(`Unit ${un} is out of service. ${r.p.name} ${nu?'is now on '+nu:'has no truck yet'} for ${DAYF[d]}${oth?`. ${oth} other shift${oth>1?'s':''} set to ${un} by hand ${oth>1?'stay':'stays'} on it with a warning`:''}`);return}
   const o=c.o?{...c.o}:{week:S.week,pid,d,st:'W',t:null,u:'',dep:'',grp:'',wf:'',role:c.role,note:'',cover:''};
   o.u=v;o.dep='';o.at=stamp();
   if(!v)await tuFree((u,id,x)=>id===pid&&x===d);// Auto: the planner picks again
