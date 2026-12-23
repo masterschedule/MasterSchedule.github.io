@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="build" content="3e376ef237ff">
+<meta name="build" content="16b478d3759e">
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
@@ -90,6 +90,9 @@
         throw /credential|password/.test(c)?'Wrong password.':/too-many/.test(c)?'Too many tries. Wait a few minutes and try again.':/network/.test(c)?'No internet connection.':'Could not sign in ('+c+').'})})})}
   function openIss(u){if(Array.isArray(u.issueList))return u.issueList.filter(function(i){return i&&i.status!=='Completed'});return u.issues?[{text:String(u.issues),start:''}]:[]}
   // on = in service. Gives 'own' when the Fleet app has no part in it (the schedule saves its own setting), 'done' or 'no'.
+  // the day a truck goes out of service is kept with it in the Fleet app; an Undo within 10 minutes brings the old day back
+  var BACK={};
+  function dayOf(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
   function setService(id,on){
     var st=MAP[String(id)],out=!!(st&&st.s==='oos'),v=WR&&WR.raw[id],k=v?keyOf(id,v):String(id);
     if(!fapp||!WR||(on&&!out))return Promise.resolve('own');
@@ -107,7 +110,9 @@
             if(flag==='Flagged - Minor'&&!L.length)flag='N/A';
             ent=!on||(flag==='Flagged - Minor')?{s:on?'minor':'oos',r:L.map(function(i){return i.text}).filter(Boolean).join('; '),since:L.map(function(i){return i.start}).filter(Boolean).sort()[0]||''}:null;
             if(ent)m[k]=ent;else delete m[k];var now=new Date().toISOString();
-            t.update(ref,{flag:flag,updatedAt:now,updatedByName:(window.NRVFleet.who||'Schedule')+' (schedule)'});
+            var b=BACK[k],since=on?'':prev==='Flagged - Out of Service'?(u.outSince||''):(b&&Date.now()-b.t<600000&&b.d)||dayOf();
+            if(on)BACK[k]={d:u.outSince||'',t:Date.now()};
+            t.update(ref,{flag:flag,outSince:since,updatedAt:now,updatedByName:(window.NRVFleet.who||'Schedule')+' (schedule)'});
             t.set(pub,{units:m,updatedAt:now})})
           }).then(function(){if(on)delete PREV[k];else PREV[k]=prev;return WR.own(id).catch(function(){})}).then(function(){WR.put(k,ent);return 'done'})})})
     }).catch(function(e){var c=String((e&&e.code)||'');
