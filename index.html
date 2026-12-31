@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="build" content="1df2746af6e9">
+<meta name="build" content="dc5766da3545">
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
@@ -509,6 +509,8 @@
   var add=function(s,n){var a=s.split('-').map(Number);return ymd(new Date(a[0],a[1]-1,a[2]+n))};
   var fs=function(){return window.firebase&&firebase.apps&&firebase.apps.length?firebase.firestore():null};
   var rec=function(k,date){return fs().doc('share/'+k+'_'+date)};
+  // the rules accept a config record only when it says who saved it and carries the server's time
+  var stamp=function(){var u=firebase.auth().currentUser||{};return {_by:String(u.email||'').toLowerCase(),_name:u.displayName||'',_at:firebase.firestore.FieldValue.serverTimestamp()}};
   var app=function(){var A=window.__nrv;return A&&A.day&&A.spare?A:null};
 
   /* one day as plain lines: easy to read, small to store */
@@ -537,7 +539,7 @@
   function make(){var a=new Uint8Array(20);crypto.getRandomValues(a);return Array.prototype.map.call(a,function(b){return ('0'+b.toString(16)).slice(-2)}).join('')}
   function change(on){var old=key,n=on?make():'';
     // the old records go first: if that fails the old link is still shown, never lost while it still works
-    return (old?wipe(old):Promise.resolve()).then(function(){return fs().doc('config/share').set({key:n,at:new Date().toISOString()})}).then(function(){key=n;last={};cleaned=false;err='';return tick()})}
+    return (old?wipe(old):Promise.resolve()).then(function(){return fs().doc('config/share').set(Object.assign({key:n},stamp()))}).then(function(){key=n;last={};cleaned=false;err='';return tick()})}
   function url(){var f=firebase.app().options.projectId;return 'https://firestore.googleapis.com/v1/projects/'+f+'/databases/(default)/documents/share/'+key+'_'+ymd(new Date())}
 
   /* the box, for admins */
