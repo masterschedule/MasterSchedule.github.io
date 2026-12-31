@@ -11,17 +11,18 @@ html = html.replace(/<script type="application\/json" id="claude-artifacts-manif
 if (/NRV_DATA/.test(html)) { console.error('Source contains built-in data; refusing to build.'); process.exit(1); }
 const V = '13.5.1';
 const shell = fs.readFileSync(path.join(root, 'src', 'firebase-shell.js'), 'utf8');
+const live = fs.readFileSync(path.join(root, 'src', 'live-link.js'), 'utf8').replace(/\r\n/g, '\n');// private read-only link for Claude
 const inject = '<head>\n' +
   `<script src="https://www.gstatic.com/firebasejs/${V}/firebase-app-compat.js"></script>\n` +
   `<script src="https://www.gstatic.com/firebasejs/${V}/firebase-auth-compat.js"></script>\n` +
   `<script src="https://www.gstatic.com/firebasejs/${V}/firebase-firestore-compat.js"></script>\n` +
-  '<script>\n' + shell + '\n</script>';
+  '<script>\n' + shell + '\n</script>\n<script>\n' + live + '\n</script>';
 // The app's code sits inside a { } block, so the sign-in layer cannot see its names. Hand it the few it needs:
 // the app state (read-only mode for viewers), the formatters (names and times in History) and the restore hook
 // (one History entry per backup import).
 const BOOT = '\nboot();\n}\n</script>';
 if (html.split(BOOT).length !== 2) { console.error('Could not find the end of the app script'); process.exit(1); }
-html = html.replace(BOOT, '\nwindow.__nrv={get S(){return S},fmtT,GM,DAYF,getRestore:()=>restoreBackup,setRestore:f=>{restoreBackup=f}};' + BOOT);
+html = html.replace(BOOT, '\nwindow.__nrv={get S(){return S},fmtT,GM,DAYF,day:d=>dayData(d),spare:d=>spareUnits(d),getRestore:()=>restoreBackup,setRestore:f=>{restoreBackup=f}};' + BOOT);
 // The planner (src/planner.js) goes into the page itself, so the page and its planner are always the same version.
 const PLAN_TAG = '<script src="../MasterSchedule.github.io/src/planner.js" data-planner></script>';
 if (html.split(PLAN_TAG).length !== 2) { console.error('Could not find the planner script tag'); process.exit(1); }
